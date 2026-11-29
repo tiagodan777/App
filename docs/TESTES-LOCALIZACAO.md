@@ -27,7 +27,9 @@ adb shell dumpsys activity services com.margot.app | grep -i BackgroundLocationS
 adb shell dumpsys location | grep -i -A2 margot
 ```
 
-**iPhone:** Xcode → Debug Navigator → *Energy Impact*; app *Consola* do Mac, filtrar `scene-recovery` ou `LOCATION_RECOVERY`.
+**iPhone:** Xcode → Debug Navigator → *Energy Impact*; app *Consola* do Mac (escolher o iPhone), filtrar `LOCATION_REST` (parado: `still-here` = confirmou pela geofence sem GPS; `precise check` = ligou o GPS no máximo 15 s), `scene-recovery` ou `LOCATION_RECOVERY`.
+
+**Validade no servidor:** temporariamente 5 min (`WebSocket::LOCALIZACAO_MAXIMA_IDADE_SEGUNDOS = 300`). Sem envio há mais de 5 min, a pessoa desaparece.
 
 ## 2. Pôr os dois no mesmo sítio
 - **Emulador:** `adb emu geo fix <longitude> <latitude>` (longitude primeiro!), ou *Extended controls → Location*.
@@ -39,7 +41,8 @@ adb shell dumpsys location | grep -i -A2 margot
 |---|---|---|---|
 | 1 | Ambos com app aberta | — | Veem-se em ≤10 s |
 | 2 | Android em segundo plano | Botão Home | Continua visível; `idade_s` < 240 |
-| 3 | iPhone em segundo plano, ecrã bloqueado 20 min | Bloquear | Continua visível; sem GPS (indicador de localização pode aparecer, mas *Energy Impact* baixo) |
+| 3 | iPhone em segundo plano, parado e com o ecrã bloqueado 20 min | Bloquear e não mexer | Continua sempre visível; `idade_s` < 240. Na Consola: `still-here` de ~3 em 3 min e `precise check` só ~de 15 em 15 min |
+| 3b | iPhone parado e depois anda 200 m | Andar (ou Simulate Location) | Deixa de aparecer no sítio antigo em poucos minutos; posição nova enviada |
 | 4 | App encerrada pelo sistema (Android) | `adb shell am kill com.margot.app` | Serviço volta (notificação permanente) ou, sem "Permitir sempre", aparece "toca para voltares" (≤15 min), **uma só vez** por paragem |
 | 5 | App encerrada pela pessoa (iPhone) | Deslizar para cima no multitarefa | Ao mover >~100 m (Simulate Location), a app acorda sozinha e volta a enviar |
 | 6 | Paragem forçada (Android) | `adb shell am force-stop com.margot.app` | **Esperado parar** até abrir a app (regra do Android, nenhuma app contorna) |

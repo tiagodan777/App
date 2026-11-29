@@ -133,14 +133,32 @@ final class LocationPolicy {
 
 #if canImport(CoreLocation)
 import CoreLocation
+import OSLog
 /// Both native location owners use the same acquisition settings. Core Location schedules
 /// delivery; the timer is a best-effort freshness check while the process can run.
+///
+/// At rest the phone runs at 100 m accuracy with a 30 m distance gate, so a still phone gets no
+/// new fixes. Every stationary interval without a fresh fix, it asks iOS whether the member is
+/// still inside the ~100 m wake circle (Wi-Fi/cell, no GPS). Inside ⇒ "still here": a copy of the
+/// last good fix with the current time. Outside, no answer, or no precise check for 15 min ⇒ a
+/// precise check bounded to 15 s. Moving more than 30 m still wakes standard updates and resets.
 final class StationaryLocationMonitor {
+  static let preciseCheckEveryMs: Double = 15 * 60_000
+  static let stillHereMaxFixAgeMs: Double = 30 * 60_000
+  static let regionStateTimeout: TimeInterval = 10
+  private static let log = Logger(subsystem: "com.margot.app", category: "LocationRest")
   private let manager: CLLocationManager
   private var anchor: LocationPolicy.Fix?
   private var timer: DispatchWorkItem?
   private var checkingSince: Double?
   private var latestGoodCapture: Double?
+  private var latestGood: LocationPolicy.Fix?
+  private var lastPreciseCheck: Double?
+  private var awaitingRegionState = false
+  private var interval: TimeInterval = 180
+  /// Set by the owner: uploads a "still here" location through its normal send path.
+  var onStillHere: ((CLLocation) -> Void)?
+  private(set) var stillHereSent = 0, preciseChecks = 0
   var isResting: Bool { anchor != nil }
 
   init(manager: CLLocationManager) { self.manager = manager }
@@ -152,6 +170,9 @@ final class StationaryLocationMonitor {
     anchor = nil
     checkingSince = nil
     latestGoodCapture = nil
+    latestGood = nil
+    lastPreciseCheck = nil
+    awaitingRegionState = false
     manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
     manager.distanceFilter = kCLDistanceFilterNone
   }
@@ -176,18 +197,42 @@ final class StationaryLocationMonitor {
       }
       guard accepted, fix.accuracy <= 100 else { return }
       latestGoodCapture = fix.capturedAt
+      latestGood = fix
       if let checkingSince, fix.capturedAt >= checkingSince {
         reduceAccuracy(interval: policy.stationarySendMs / 1000)
       }
     } else if accepted && policy.sustainedRest {
       anchor = fix
       latestGoodCapture = fix.capturedAt
+      latestGood = fix
+      lastPreciseCheck = now // Rest starts after precise readings.
       reduceAccuracy(interval: policy.stationarySendMs / 1000)
     }
   }
 
+  /// Owners forward locationManager(_:didDetermineState:for:) here.
+  func regionStateDetermined(_ state: CLRegionState, for region: CLRegion) {
+    guard awaitingRegionState, region.identifier == LocationPolicy.wakeRegionIdentifier, isResting else { return }
+    awaitingRegionState = false
+    let now = LocationPolicy.wallNow
+    guard state == .inside, let good = latestGood, now - good.capturedAt <= Self.stillHereMaxFixAgeMs else {
+      startPreciseCheck(now: now)
+      return
+    }
+    let copy = CLLocation(
+      coordinate: CLLocationCoordinate2D(latitude: good.latitude, longitude: good.longitude),
+      altitude: 0, horizontalAccuracy: good.accuracy, verticalAccuracy: -1, course: -1, speed: 0,
+      timestamp: Date(timeIntervalSince1970: now / 1000))
+    stillHereSent += 1
+    Self.log.notice("LOCATION_REST still-here #\(self.stillHereSent, privacy: .public) without GPS")
+    reduceAccuracy(interval: interval)
+    onStillHere?(copy)
+  }
+
   private func reduceAccuracy(interval: TimeInterval) {
+    self.interval = interval
     checkingSince = nil
+    awaitingRegionState = false
     manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     manager.distanceFilter = 30
     schedule(after: interval) { [weak self] in
@@ -197,10 +242,44 @@ final class StationaryLocationMonitor {
         self.reduceAccuracy(interval: interval)
         return
       }
-      self.checkingSince = now
-      // Fresh presence without waking GPS: keep 100 m accuracy (Wi-Fi/cell), lift the distance gate briefly.
-      self.manager.distanceFilter = kCLDistanceFilterNone
-      self.schedule(after: 15) { [weak self] in self?.reduceAccuracy(interval: interval) }
+      if self.askWhetherStillInside(now: now) { return }
+      self.startPreciseCheck(now: now)
+    }
+  }
+
+  /// Cheap path: iOS already tracks the wake circle with Wi-Fi/cell.
+  private func askWhetherStillInside(now: Double) -> Bool {
+    guard onStillHere != nil, let good = latestGood,
+      now - good.capturedAt <= Self.stillHereMaxFixAgeMs,
+      let lastPreciseCheck, now - lastPreciseCheck < Self.preciseCheckEveryMs,
+      let region = manager.monitoredRegions.first(where: {
+        $0.identifier == LocationPolicy.wakeRegionIdentifier }) as? CLCircularRegion,
+      CLLocation(latitude: region.center.latitude, longitude: region.center.longitude)
+        .distance(from: CLLocation(latitude: good.latitude, longitude: good.longitude)) <= region.radius
+    else { return false }
+    awaitingRegionState = true
+    // Timeout first: an answer re-arms the timer and cancels it.
+    schedule(after: Self.regionStateTimeout) { [weak self] in
+      guard let self, self.awaitingRegionState else { return }
+      self.awaitingRegionState = false
+      self.startPreciseCheck(now: LocationPolicy.wallNow)
+    }
+    manager.requestState(for: region)
+    return true
+  }
+
+  // No fresh fix and no cheap confirmation: iOS delivers nothing new to a still phone at 100 m
+  // accuracy, so ask briefly for a precise fix (bounded to 15 s); otherwise the presence expires.
+  private func startPreciseCheck(now: Double) {
+    checkingSince = now
+    lastPreciseCheck = now
+    preciseChecks += 1
+    Self.log.notice("LOCATION_REST precise check #\(self.preciseChecks, privacy: .public)")
+    manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+    manager.distanceFilter = kCLDistanceFilterNone
+    schedule(after: 15) { [weak self] in
+      guard let self else { return }
+      self.reduceAccuracy(interval: self.interval)
     }
   }
 

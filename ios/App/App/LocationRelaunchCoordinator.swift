@@ -22,7 +22,11 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
   private let suspendedKey = "margot.background-location.server-suspended"
 
   private let policy = LocationPolicy()
-  private lazy var stationaryMonitor = StationaryLocationMonitor(manager: manager)
+  private lazy var stationaryMonitor: StationaryLocationMonitor = {
+    let monitor = StationaryLocationMonitor(manager: manager)
+    monitor.onStillHere = { [weak self] location in self?.considerSending(location, force: false) }
+    return monitor
+  }()
   private let retryDelays: [TimeInterval] = [2, 5, 10]
   private let manager = CLLocationManager()
 
@@ -249,6 +253,12 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
     stationaryMonitor.reset()
     policy.resetRestEvidence()
     start()
+  }
+
+  func locationManager(_ manager: CLLocationManager, didDetermineState state: CLRegionState,
+                       for region: CLRegion) {
+    guard !stopped, !paused else { return }
+    stationaryMonitor.regionStateDetermined(state, for: region)
   }
 
   func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?,

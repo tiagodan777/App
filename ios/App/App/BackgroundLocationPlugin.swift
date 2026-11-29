@@ -38,7 +38,12 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
 
   private var policy = LocationPolicy()
   private var standardRunning = false
-  private lazy var stationaryMonitor = StationaryLocationMonitor(manager: manager)
+  private lazy var stationaryMonitor: StationaryLocationMonitor = {
+    let monitor = StationaryLocationMonitor(manager: manager)
+    // "Still here" confirmed by the wake circle: same upload path and rate limit as a real fix.
+    monitor.onStillHere = { [weak self] location in self?.queueLocation(location, force: false) }
+    return monitor
+  }()
   private let retryDelays: [TimeInterval] = [5, 15, 30, 60, 120]
 
   private var manager: CLLocationManager!
@@ -571,6 +576,11 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
     policy.resetRestEvidence()
     resumeMonitoringIfStale()
     if presenceVisible { sendBestAvailableLocationOrRequest(allowBackground: true) }
+  }
+
+  public func locationManager(_ manager: CLLocationManager, didDetermineState state: CLRegionState,
+                              for region: CLRegion) {
+    stationaryMonitor.regionStateDetermined(state, for: region)
   }
 
   public func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?,
@@ -1326,6 +1336,8 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
       "diagnostics": policy.diagnostics,
       "native_location_running": standardRunning,
       "stationary_acquisition": stationaryMonitor.isResting,
+      "still_here_sent": stationaryMonitor.stillHereSent,
+      "rest_precise_checks": stationaryMonitor.preciseChecks,
       "active": monitoring,
       "visible": presenceVisible,
       "collection_suspended": serverSuspended,
