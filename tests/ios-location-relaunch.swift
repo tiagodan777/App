@@ -46,6 +46,12 @@ final class TestLocationManager: NSObject {
   func stopMonitoringVisits() { visits = false }
   func startMonitoringSignificantLocationChanges() { significant = true }
   func stopMonitoringSignificantLocationChanges() { significant = false }
+  var monitoredRegions = Set<CLRegion>()
+  func startMonitoring(for region: CLRegion) {
+    monitoredRegions = monitoredRegions.filter { $0.identifier != region.identifier }
+    monitoredRegions.insert(region)
+  }
+  func stopMonitoring(for region: CLRegion) { monitoredRegions.remove(region) }
 }
 
 struct TestBackgroundTaskIdentifier: Hashable {
@@ -342,12 +348,14 @@ struct LocationRelaunchTests {
       expect(manager.updating && manager.significant && manager.visits, "Movement wake services remain armed")
       TestClock.wall = base + 361_000
       TestDispatchQueue.main.fireTimers()
-      expect(manager.desiredAccuracy == kCLLocationAccuracyNearestTenMeters, "A stale heartbeat briefly checks precision")
+      expect(manager.desiredAccuracy == kCLLocationAccuracyHundredMeters && manager.distanceFilter == kCLDistanceFilterNone,
+        "A stale heartbeat asks for a fresh Wi-Fi/cell fix without waking GPS")
       if exit == "walk" {
-        // No fix during the precise check: the timeout must still release high accuracy.
+        // No fix during the check: the timeout must still restore the distance gate.
         TestDispatchQueue.main.fireTimers()
       } else { receive(362) }
-      expect(manager.desiredAccuracy == kCLLocationAccuracyHundredMeters, "Precision check is bounded")
+      expect(manager.desiredAccuracy == kCLLocationAccuracyHundredMeters && manager.distanceFilter == 30,
+        "Freshness check is bounded")
       switch exit {
       case "walk": receive(370, 65, -1, 25)
       case "train": receive(370, 10, 20, 35)
@@ -367,7 +375,24 @@ struct LocationRelaunchTests {
     }
   }
 
+  static func testWakeRegion() {
+    let (coordinator, manager) = started()
+    let wake = CLCircularRegion(center: CLLocationCoordinate2D(latitude: 38, longitude: -25), radius: 100,
+                                identifier: LocationPolicy.wakeRegionIdentifier)
+    manager.startMonitoring(for: wake)
+    manager.stopUpdatingLocation()
+    coordinator.locationManager(manager, didExitRegion: wake)
+    expect(manager.updating && manager.significant && manager.visits, "Leaving the wake circle resumes collection")
+    let other = CLCircularRegion(center: wake.center, radius: 100, identifier: "unrelated")
+    manager.startMonitoring(for: other)
+    deny(coordinator, manager)
+    expect(!manager.monitoredRegions.contains { $0.identifier == LocationPolicy.wakeRegionIdentifier },
+      "Disabling location removes the wake circle")
+    expect(manager.monitoredRegions.contains { $0.identifier == "unrelated" }, "Other regions are untouched")
+  }
+
   static func main() {
+    testWakeRegion()
     testStationaryAcquisition()
     testDenialResumesAndRejectsOldCompletion()
     testPendingRetryCannotEscapePause()

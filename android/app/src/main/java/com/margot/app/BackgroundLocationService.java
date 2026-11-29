@@ -67,6 +67,8 @@ public final class BackgroundLocationService extends Service implements Location
     private static final String PERMISSION_REQUESTED = "permission_requested";
     private static final String START_REQUESTED = "start_requested";
     private static final String APP_IN_BACKGROUND = "app_in_background";
+    private static final String LAST_EVENT = "last_event";
+    private static final String LAST_EVENT_AT = "last_event_at";
 
     private static final String ENDPOINT = "https://margot-app.com/background-location-update/";
     private static final String CHANNEL_ID = "margot_background_location";
@@ -86,6 +88,20 @@ public final class BackgroundLocationService extends Service implements Location
     private Sensor motionSensor;
     private boolean motionArmed;
     private boolean providerReceiverRegistered;
+    private android.net.ConnectivityManager connectivity;
+    private boolean networkCallbackRegistered;
+    // Wi-Fi <-> mobile data, or back from no signal: resend now instead of waiting up to 2 min of backoff.
+    private final android.net.ConnectivityManager.NetworkCallback networkEvents =
+        new android.net.ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(android.net.Network network) {
+                mainHandler.post(() -> {
+                    if (destroyed || !running || sending || lastUsableLocation == null || !canRun(BackgroundLocationService.this)) return;
+                    policy.networkRestored();
+                    mainHandler.removeCallbacks(retry);
+                    sendLocation(new Location(lastUsableLocation));
+                });
+            }
+        };
     private final BroadcastReceiver providerEvents = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (destroyed || !running) return;
@@ -145,7 +161,9 @@ public final class BackgroundLocationService extends Service implements Location
                 refreshAcquisition(true);
             }
             if (destroyed || !running) return;
-            if (awake && acquisition.beginBurst(now, policy.stationarySendMs)) requestPrecisionBurst();
+            // No periodic GPS bursts while still: coarse fixes confirm presence (stillHereConfirmation).
+            // Only when even those are missing (e.g. Wi-Fi off, cell-only), one bounded fallback burst.
+            if (awake && acquisition.needsFallbackBurst(now, policy.stationarySendMs)) requestPrecisionBurst();
             mainHandler.postDelayed(this, 30_000);
         }
     };
@@ -161,6 +179,9 @@ public final class BackgroundLocationService extends Service implements Location
     };
 
     private static final Pattern TOKEN_PATTERN = Pattern.compile("^[A-Fa-f0-9]{64}$");
+    static final float STILL_HERE_MAX_COARSE_ACCURACY = 500f;
+    static final float STILL_HERE_MAX_DISTANCE_METRES = 150f;
+    static final long STILL_HERE_MAX_PRECISE_AGE_MS = 30 * 60_000L;
 
     private static final ExecutorService NETWORK = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "MargotBackgroundLocation");
@@ -175,6 +196,7 @@ public final class BackgroundLocationService extends Service implements Location
     private boolean updatesRegistered;
     private boolean sending;
     private Location lastUsableLocation;
+    private long lastGenuinePreciseAt;
     private final Runnable retry = () -> {
         if (!destroyed && canRun(this) && lastUsableLocation != null && !sending) {
             sendLocation(new Location(lastUsableLocation));
@@ -199,6 +221,10 @@ public final class BackgroundLocationService extends Service implements Location
             registerReceiver(providerEvents, providerFilter);
         }
         providerReceiverRegistered = true;
+        connectivity = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        try {
+            if (connectivity != null) { connectivity.registerDefaultNetworkCallback(networkEvents); networkCallbackRegistered = true; }
+        } catch (RuntimeException unavailable) { networkCallbackRegistered = false; }
         createNotificationChannel(this);
     }
 
@@ -239,6 +265,10 @@ public final class BackgroundLocationService extends Service implements Location
             unregisterReceiver(providerEvents);
             providerReceiverRegistered = false;
         }
+        if (networkCallbackRegistered && connectivity != null) {
+            try { connectivity.unregisterNetworkCallback(networkEvents); } catch (RuntimeException ignored) { }
+            networkCallbackRegistered = false;
+        }
         if (instance == this) instance = null;
         removeLocationUpdates();
         running = false;
@@ -254,6 +284,9 @@ public final class BackgroundLocationService extends Service implements Location
 
     @Override
     public void onLocationChanged(Location location) {
+        Location confirmed = stillHereConfirmation(location);
+        if (confirmed != null) location = confirmed;
+        final boolean genuine = confirmed == null;
         if (destroyed || !ownsCurrentSession() || !canRun(this) || !usable(location)
             || location.getElapsedRealtimeNanos() < ownerSelectedAtNanos) return;
         if (!policy.observe(fix(location),System.currentTimeMillis(),SystemClock.elapsedRealtime())) return;
@@ -261,11 +294,45 @@ public final class BackgroundLocationService extends Service implements Location
         boolean wasQuiet = acquisition.quiet;
         acquisition.observe(fix(location), SystemClock.elapsedRealtime());
         lastUsableLocation = new Location(location);
+        if (genuine) lastGenuinePreciseAt = location.getTime();
         transportPhase.observe(fix(location),System.currentTimeMillis(),SystemClock.elapsedRealtime(),
             policy.transportAlignment && policy.androidRequestMs==TransportPhasePolicy.BASE_INTERVAL_MS
                 && fusedRegistered && hasFineLocationPermission(this) && !acquisition.quiet);
         refreshAcquisition(wasQuiet != acquisition.quiet);
         if (!sending) sendLocation(new Location(location));
+    }
+
+    /*
+     * Indoors, a stationary phone often only gets Wi-Fi/cell fixes worse than 100 m, which the
+     * policy (and the server) reject. Those were silently dropped, so a member sitting still
+     * stopped uploading and vanished after 10 min. When we already believe the member is still
+     * and a fresh coarse fix agrees with the last precise one, report "still here": the last
+     * precise coordinates and accuracy with the coarse fix's capture time.
+     */
+    private Location stillHereConfirmation(Location coarse) {
+        Location precise = lastUsableLocation;
+        if (coarse == null || precise == null || !coarse.hasAccuracy()) return null;
+        if (!confirmsStillHere(coarse.getAccuracy(), coarse.getTime(), coarse.getElapsedRealtimeNanos(),
+            SystemClock.elapsedRealtimeNanos(), precise.getTime(), lastGenuinePreciseAt,
+            precise.distanceTo(coarse), acquisition.quiet || policy.stationary)) return null;
+        Location still = new Location(precise);
+        still.setTime(coarse.getTime());
+        still.setElapsedRealtimeNanos(coarse.getElapsedRealtimeNanos());
+        still.setSpeed(0f);
+        return still;
+    }
+
+    /** Pure decision for stillHereConfirmation (unit tested). Times: wall ms; elapsed: ns. */
+    static boolean confirmsStillHere(float coarseAccuracy, long coarseTime, long coarseElapsedNanos,
+                                     long nowElapsedNanos, long preciseTime, long genuinePreciseAt,
+                                     float distanceMetres, boolean believedStill) {
+        if (!believedStill || coarseAccuracy <= LocationPolicy.MAX_ACCURACY
+            || coarseAccuracy > STILL_HERE_MAX_COARSE_ACCURACY) return false;
+        long ageNanos = nowElapsedNanos - coarseElapsedNanos;
+        if (coarseElapsedNanos <= 0 || ageNanos < 0 || ageNanos > 90_000_000_000L) return false;
+        if (genuinePreciseAt <= 0 || coarseTime <= preciseTime
+            || coarseTime - genuinePreciseAt > STILL_HERE_MAX_PRECISE_AGE_MS) return false;
+        return distanceMetres <= STILL_HERE_MAX_DISTANCE_METRES;
     }
 
     @Override
@@ -294,6 +361,7 @@ public final class BackgroundLocationService extends Service implements Location
     public static void start(Context context) {
         Context app = context.getApplicationContext();
         setStartRequested(app, true);
+        LocationWatchdogWorker.schedule(app);
         Intent intent = new Intent(app, BackgroundLocationService.class);
 
         try {
@@ -310,6 +378,7 @@ public final class BackgroundLocationService extends Service implements Location
     public static void stop(Context context) {
         Context app = context.getApplicationContext();
         setStartRequested(app, false);
+        LocationWatchdogWorker.cancel(app);
         BackgroundLocationService service = instance;
         if (service != null) service.stopUnavailable();
         app.stopService(new Intent(app, BackgroundLocationService.class));
@@ -407,6 +476,7 @@ public final class BackgroundLocationService extends Service implements Location
             body.put("state_only", true);
             body.put("app_state", background ? "background" : "foreground");
             body.put("timestamp", timestamp(new Date()));
+            body.put("device", deviceStatus(app));
         } catch (JSONException exception) {
             return;
         }
@@ -418,6 +488,35 @@ public final class BackgroundLocationService extends Service implements Location
                 expireAuthorization(app, token);
             }
         });
+    }
+
+    /** Diagnostics only (no coordinates or tokens): why a member may stop appearing. */
+    static JSONObject deviceStatus(Context context) throws JSONException {
+        JSONObject device = new JSONObject();
+        device.put("platform", "android");
+        try {
+            android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            device.put("app_version", String.valueOf(info.versionName));
+            device.put("app_build", String.valueOf(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? info.getLongVersionCode() : info.versionCode));
+        } catch (PackageManager.NameNotFoundException ignored) { }
+        device.put("os_version", "android-" + Build.VERSION.SDK_INT);
+        device.put("manufacturer", Build.MANUFACTURER);
+        device.put("model", Build.MODEL);
+        device.put("permission", hasFineLocationPermission(context) ? "precise"
+            : hasLocationPermission(context) ? "approximate" : "none");
+        device.put("background_permission", hasBackgroundLocationPermission(context));
+        device.put("precise", hasFineLocationPermission(context));
+        device.put("battery_optimization_exempt", LocationWatchdogWorker.batteryOptimizationExempt(context));
+        PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        device.put("power_save", power != null && power.isPowerSaveMode());
+        device.put("service_running", running);
+        device.put("start_requested", isStartRequested(context));
+        NotificationManager notifications = context.getSystemService(NotificationManager.class);
+        device.put("notifications_enabled", notifications != null && notifications.areNotificationsEnabled());
+        device.put("last_event", lastEvent(context));
+        device.put("last_event_at", lastEventAt(context));
+        return device;
     }
 
     public static void setPermissionRequested(Context context, boolean requested) {
@@ -936,6 +1035,7 @@ public final class BackgroundLocationService extends Service implements Location
     private void stopUnavailable() {
         // A temporary provider/OS failure must not erase the member's choice.
         // Explicit stop, invisibility, logout and revoked tokens still clear it.
+        recordEvent(this, stopReason(this));
         running = false;
         generation++;
         sending = false;
@@ -975,6 +1075,7 @@ public final class BackgroundLocationService extends Service implements Location
         sending = false;
         lastUsableLocation = null;
         mainHandler.removeCallbacks(retry);
+        lastGenuinePreciseAt = 0;
         policy = new LocationPolicy();
         transportPhase = new TransportPhasePolicy();
         restorePolicy();
@@ -1033,11 +1134,10 @@ public final class BackgroundLocationService extends Service implements Location
             } catch (JSONException ignored) { /* HTML and empty responses are not acknowledgements. */ }
             return new LocationUploadResult(status, acknowledged, accepted, reason);
         } catch (IOException exception) {
+            // Only a failed exchange closes the socket. A fully read response returns it to
+            // the keep-alive pool, so the next upload skips a new TCP + TLS handshake (radio time).
+            if (connection != null) connection.disconnect();
             return new LocationUploadResult(0, false, false);
-        } finally {
-            if (connection != null) {
-                connection.disconnect();
-            }
         }
     }
 
@@ -1065,6 +1165,26 @@ public final class BackgroundLocationService extends Service implements Location
 
     private static SharedPreferences preferences(Context context) {
         return context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** Last lifecycle event (why the service stopped or how it was revived), for device diagnostics. */
+    static void recordEvent(Context context, String event) {
+        preferences(context).edit().putString(LAST_EVENT, event)
+            .putLong(LAST_EVENT_AT, System.currentTimeMillis()).apply();
+    }
+
+    static String lastEvent(Context context) { return preferences(context).getString(LAST_EVENT, ""); }
+
+    static long lastEventAt(Context context) { return preferences(context).getLong(LAST_EVENT_AT, 0); }
+
+    private static String stopReason(Context context) {
+        if (!isStartRequested(context)) return "stop_requested";
+        if (!isVisible(context)) return "stop_invisible";
+        if (isCollectionSuspended(context)) return "stop_collection_suspended";
+        if (!hasLocationPermission(context)) return "stop_no_permission";
+        if (!isValidToken(readToken(context))) return "stop_no_token";
+        if (!isLocationEnabled(context)) return "stop_location_off";
+        return "stop_provider_error";
     }
 
     private static void setStartRequested(Context context, boolean requested) {

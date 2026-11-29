@@ -168,6 +168,7 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
     if !preserveWakeMonitoring {
       manager.stopMonitoringSignificantLocationChanges()
       manager.stopMonitoringVisits()
+      disarmWakeRegion()
     }
 
     manager.allowsBackgroundLocationUpdates = false
@@ -202,6 +203,7 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
     manager.allowsBackgroundLocationUpdates = false
     pendingLocation = nil
     retryAttempt = 0
+    disarmWakeRegion()
     deletePendingLocation()
     endBackgroundTask()
   }
@@ -239,6 +241,23 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
     }
 
     considerSending(location, force: false)
+  }
+
+  // Relaunched because the member left the wake-up circle (see BackgroundLocationPlugin).
+  func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
+    guard !stopped, region.identifier == LocationPolicy.wakeRegionIdentifier else { return }
+    stationaryMonitor.reset()
+    policy.resetRestEvidence()
+    start()
+  }
+
+  func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?,
+                       withError error: Error) { }
+
+  private func disarmWakeRegion() {
+    for region in manager.monitoredRegions where region.identifier == LocationPolicy.wakeRegionIdentifier {
+      manager.stopMonitoring(for: region)
+    }
   }
 
   func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {

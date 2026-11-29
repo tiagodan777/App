@@ -43,6 +43,17 @@ public final class LocationAcquisitionPolicy {
         return !quiet || now - lastUsableAt > quietInterval + BURST_MS + 30_000;
     }
 
+    /**
+     * Fallback only: with Wi-Fi off (mobile data, cell positioning often worse than 500 m) coarse fixes
+     * cannot confirm presence. If nothing usable arrived for a full stationary interval + 60 s, allow
+     * one bounded high-accuracy burst; on Wi-Fi the coarse confirmations keep GPS off.
+     */
+    public boolean needsFallbackBurst(double now, double quietInterval) {
+        if (!quiet || now - lastUsableAt <= quietInterval + 60_000 || now - lastBurstAt < quietInterval) return false;
+        lastBurstAt = now;
+        return true;
+    }
+
     public boolean beginBurst(double now, double quietInterval) {
         // Balanced readings can arrive just after the requested interval.
         if (!quiet || now - lastBurstAt < quietInterval || now - lastPreciseAt < quietInterval + 15_000) return false;

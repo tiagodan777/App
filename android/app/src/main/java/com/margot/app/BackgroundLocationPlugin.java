@@ -224,6 +224,23 @@ public final class BackgroundLocationPlugin extends Plugin {
         if (call != null) call.resolve(statusData());
     }
 
+    /** Opens the system list where the member can set Margot to "not optimised" (no special permission). */
+    @PluginMethod
+    public void openBatterySettings(PluginCall call) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            JSObject result = new JSObject();
+            try {
+                Intent intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
+                if (getActivity() != null) getActivity().startActivity(intent);
+                else { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(intent); }
+                result.put("opened", true);
+            } catch (RuntimeException unavailable) {
+                result.put("opened", false);
+            }
+            call.resolve(result);
+        });
+    }
+
     @PluginMethod
     public void openSettings(PluginCall call) {
         Intent intent;
@@ -403,6 +420,9 @@ public final class BackgroundLocationPlugin extends Plugin {
         result.put("requires_settings", visible && (!locationEnabled || (!locationGranted && permissionRequested)));
 
         result.put("notification_required", true);
+        result.put("battery_optimization_exempt", LocationWatchdogWorker.batteryOptimizationExempt(getContext()));
+        result.put("last_event", BackgroundLocationService.lastEvent(getContext()));
+        result.put("last_event_at", BackgroundLocationService.lastEventAt(getContext()));
 
         return result;
     }

@@ -114,6 +114,8 @@ public final class LocationPolicy {
             retryAt=now+Math.min(120_000, 5000*Math.pow(2,Math.min(5,consecutiveFailures-1)));
         }
     }
+    /** Connectivity came back: drop the failure backoff so the next fix is sent immediately. */
+    public void networkRestored() { retryAt = 0; consecutiveFailures = 0; }
     public void declined(double now) { failures++; retryAt=now+movingSendMs; }
     public void motionDetected() { stationary=false; anchor=null; stableSamples=0; }
     public double retryDelay(double now) { return Math.max(0,retryAt-now); }
