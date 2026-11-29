@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace App\CMS;
 
-/** Short process-local history; never extrapolated, persisted or exposed to clients. */
+/** Short process-local history; never persisted or exposed to clients. Only v2 extrapolates (bounded). */
 final class TemporalProximity {
     public const MAX_SKEW_SECONDS = 25.0;
     public const MAX_SEGMENT_SECONDS = 20.0;
@@ -15,6 +15,13 @@ final class TemporalProximity {
     // This does not renew its timestamp or permit interpolation over a long gap.
     public const MAX_ALIGNED_AGE_SECONDS = 65.0;
     public const MAX_CAPTURE_SKEW_SECONDS = 1.5;
+    // v2 (ProximityRollout): stop detection with indoor accuracy and bounded projection.
+    public const V2_MIN_STOP_SECONDS = 20.0;
+    public const V2_STOP_RADIUS_CAP = 75.0;
+    public const V2_MAX_AGE_SECONDS = 60.0;
+    public const V2_MAX_PROJECTION_SECONDS = 45.0;
+    public const V2_MAX_PROJECTION_ACCURACY = 50.0;
+    public const V2_MAX_SPEED = 70.0;
     private array $tracks = [];
 
     public function observe(string $id, array $fix): void {
@@ -28,7 +35,11 @@ final class TemporalProximity {
         $last = $points ? $points[count($points)-1] : null;
         if ($last !== null && $fix['updated_at'] <= $last['updated_at']) return;
         $moving = $track['moving'] ?? false;
+        $movingV2 = $track['moving_v2'] ?? false;
         $alignedUntil = $track['aligned_until'] ?? 0;
+        if ($last !== null) {
+            $movingV2 = self::classifyV2($points, $last, $fix, $movingV2);
+        }
         if ($last !== null) {
             $dt = $fix['updated_at'] - $last['updated_at'];
             // A long outage cannot establish that a previously moving user stopped.
@@ -49,7 +60,30 @@ final class TemporalProximity {
         $points[] = $fix;
         $points = array_values(array_filter($points, fn($point) => $fix['updated_at']-$point['updated_at'] <= 90));
         $this->tracks[$id] = ['points' => array_slice($points, -8),
-            'moving' => $moving, 'aligned_until' => $alignedUntil, 'revision' => $fix['revision'] ?? 0];
+            'moving' => $moving, 'moving_v2' => $movingV2, 'aligned_until' => $alignedUntil,
+            'revision' => $fix['revision'] ?? 0];
+    }
+
+    /*
+     * v2: same speed classifier for precise pairs, but a person is also "stopped" when a
+     * new fix lands back inside the combined uncertainty of any earlier point at least
+     * 20 s older, even if indoor accuracy is worse than 25 m. v1 required two <=25 m fixes,
+     * which left people who arrived by car/bus hidden for as long as they stayed indoors.
+     */
+    private static function classifyV2(array $points, array $last, array $fix, bool $moving): bool {
+        $dt = $fix['updated_at'] - $last['updated_at'];
+        if ($dt > 0 && self::precise($last) && self::precise($fix)) {
+            $distance = self::metres($last, $fix);
+            if ($distance < max(20, $last['accuracy'] + $fix['accuracy'])) $moving = false;
+            elseif ($dt <= self::MAX_MOTION_OBSERVATION_SECONDS) $moving = $distance/$dt >= 3;
+        }
+        if (!$moving || !self::usable($fix)) return $moving;
+        foreach ($points as $point) {
+            if (!self::usable($point) || $fix['updated_at'] - $point['updated_at'] < self::V2_MIN_STOP_SECONDS) continue;
+            $radius = max(20, min(self::V2_STOP_RADIUS_CAP, $point['accuracy'] + $fix['accuracy']));
+            if (self::metres($point, $fix) < $radius) return false;
+        }
+        return $moving;
     }
 
     public function forget(string $id): void { unset($this->tracks[$id]); }
@@ -58,11 +92,60 @@ final class TemporalProximity {
         $this->tracks = array_intersect_key($this->tracks, $activeIds);
     }
 
-    public function distance(string $a, string $b, array $first, array $second, float $now): ?float {
+    public function distance(string $a, string $b, array $first, array $second, float $now, bool $v2 = false): ?float {
         $this->observe($a, $first);
         $this->observe($b, $second);
-        $moving = ($this->tracks[$a]['moving'] ?? false) || ($this->tracks[$b]['moving'] ?? false);
+        $key = $v2 ? 'moving_v2' : 'moving';
+        $moving = ($this->tracks[$a][$key] ?? false) || ($this->tracks[$b][$key] ?? false);
         if (!$moving) return self::metres($first, $second);
+        $strict = $this->movingDistance($a, $b, $first, $second, $now);
+        if ($strict !== null || !$v2) return $strict;
+        return $this->projectedDistance($a, $b, $first, $second, $now);
+    }
+
+    /*
+     * v2 fallback when the strict rules have no common capture: move each fix forward to
+     * the newer capture time with that person's own recent velocity (bounded horizon, fresh
+     * and reasonably precise fixes only). People in the same train/bus keep their real
+     * separation; different vehicles keep theirs. A person who is not moving is not projected.
+     */
+    private function projectedDistance(string $a, string $b, array $first, array $second, float $now): ?float {
+        foreach ([$first, $second] as $fix) {
+            $age = $now - $fix['updated_at'];
+            if ($age < -5 || $age > self::V2_MAX_AGE_SECONDS || !self::usable($fix)
+                || $fix['accuracy'] > self::V2_MAX_PROJECTION_ACCURACY) return null;
+        }
+        // Project to "now" (never before the newest capture): crossing people separate quickly.
+        $target = max($now, $first['updated_at'], $second['updated_at']);
+        $one = $this->project($a, $first, $target);
+        $two = $this->project($b, $second, $target);
+        return $one !== null && $two !== null ? self::metres($one, $two) : null;
+    }
+
+    private function project(string $id, array $fix, float $target): ?array {
+        $horizon = $target - $fix['updated_at'];
+        if ($horizon <= 0 || !($this->tracks[$id]['moving_v2'] ?? false)) return $fix;
+        if ($horizon > self::V2_MAX_PROJECTION_SECONDS) return null;
+        $previous = null;
+        foreach ($this->tracks[$id]['points'] ?? [] as $point) {
+            $dt = $fix['updated_at'] - $point['updated_at'];
+            if ($dt >= 5 && $dt <= self::MAX_MOTION_OBSERVATION_SECONDS && self::usable($point)
+                && $point['accuracy'] <= self::V2_MAX_PROJECTION_ACCURACY) $previous = $point;
+        }
+        if ($previous === null) return null;
+        $dt = $fix['updated_at'] - $previous['updated_at'];
+        $metresPerDegree = 111194.9266;
+        $cosine = max(0.05, cos(deg2rad($fix['latitude'])));
+        $north = ($fix['latitude'] - $previous['latitude']) * $metresPerDegree / $dt;
+        $longitudeDelta = fmod($fix['longitude'] - $previous['longitude'] + 540, 360) - 180;
+        $east = $longitudeDelta * $metresPerDegree * $cosine / $dt;
+        if (hypot($north, $east) > self::V2_MAX_SPEED) return null;
+        return ['latitude' => $fix['latitude'] + $north * $horizon / $metresPerDegree,
+            'longitude' => fmod($fix['longitude'] + $east * $horizon / ($metresPerDegree * $cosine) + 540, 360) - 180,
+            'accuracy' => $fix['accuracy'], 'updated_at' => $target];
+    }
+
+    private function movingDistance(string $a, string $b, array $first, array $second, float $now): ?float {
         if ($now<=max($this->tracks[$a]['aligned_until'] ?? 0,$this->tracks[$b]['aligned_until'] ?? 0))
             return $this->commonCaptureDistance($a,$b,$first,$second,$now);
         // Fail closed on stale/missing data, including a network or power-mode gap.
@@ -124,6 +207,11 @@ final class TemporalProximity {
                 'longitude' => fmod($before['longitude']+$longitudeDelta*$fraction+540,360)-180];
         }
         return null;
+    }
+
+    private static function usable(array $fix): bool {
+        return isset($fix['accuracy']) && is_finite((float)$fix['accuracy'])
+            && $fix['accuracy'] > 0 && $fix['accuracy'] <= 100;
     }
 
     private static function precise(array $fix): bool {

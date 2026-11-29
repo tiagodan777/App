@@ -18,6 +18,8 @@
     "lint": "@php tests/lint.php",
     "test": [
       "@php tests/run.php",
+      "@php tests/transport-proximity.php",
+      "@php tests/proximity-v2.php",
       "@php tests/halloween.php",
       "@php tests/halloween-templates.php",
       "@php tests/halloween-hunt.php",
