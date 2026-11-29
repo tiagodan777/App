@@ -51,6 +51,19 @@ public final class LocationPresenceTest {
         assertEquals(LocationWatchdogWorker.NOTIFY, LocationWatchdogWorker.decide(true, true, true, false));
     }
 
+    @Test public void gpsFallbackOnlyWhenCoarseConfirmationsAreMissing() {
+        LocationAcquisitionPolicy acquisition = new LocationAcquisitionPolicy(0);
+        LocationPolicy.Fix fix = new LocationPolicy.Fix(38, -25, 20, WALL, 0);
+        acquisition.observe(fix, 0);
+        acquisition.update(true, true, fix, 200_000);   // quiet: background + sustained rest
+        assertTrue(acquisition.quiet);
+        acquisition.observe(fix, 300_000);              // Wi-Fi confirmation keeps arriving
+        assertFalse(acquisition.needsFallbackBurst(500_000, 180_000));
+        // Mobile data only: nothing usable for > 180 s + 60 s.
+        assertTrue(acquisition.needsFallbackBurst(541_000, 180_000));
+        assertFalse("bounded to one burst per interval", acquisition.needsFallbackBurst(600_000, 180_000));
+    }
+
     @Test public void watchdogNotificationIsRateLimited() {
         long hour = 60 * 60_000L;
         assertTrue(LocationWatchdogWorker.shouldNotify(0, WALL));

@@ -3,6 +3,8 @@ import Foundation
 /// Same policy and bounds as Android LocationPolicy. No platform side effects; milliseconds.
 final class LocationPolicy {
   static let version = "native-battery-3"
+  // Identifier of the ~100 m wake-up circle shared by the plugin and the relaunch coordinator.
+  static let wakeRegionIdentifier = "margot.presence.wake"
   // Enabled only by a server policy deployed with temporal proximity matching.
   private(set) var transportAlignment = false
   static let transportSendMs: Double = 10_000

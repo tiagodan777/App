@@ -31,6 +31,9 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
   private let suspendedKey = "margot.background-location.server-suspended"
   // Keychain reads are IPC to securityd; didUpdateLocations used to do 2-4 per callback (~1 Hz).
   private var cachedToken: String?
+  // Wake-up safety net: if iOS terminates the app (or the member closes it), leaving this
+  // ~100 m circle relaunches Margot much sooner than significant changes (~500 m).
+  static let wakeRegionRadius: CLLocationDistance = 100
   private var serverSuspended: Bool { UserDefaults.standard.bool(forKey:suspendedKey) }
 
   private var policy = LocationPolicy()
@@ -561,6 +564,42 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
     considerSending(location)
   }
 
+  public func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
+    guard region.identifier == LocationPolicy.wakeRegionIdentifier else { return }
+    // The member left the place we last confirmed: get precise, fresh fixes again.
+    stationaryMonitor.reset()
+    policy.resetRestEvidence()
+    resumeMonitoringIfStale()
+    if presenceVisible { sendBestAvailableLocationOrRequest(allowBackground: true) }
+  }
+
+  public func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?,
+                              withError error: Error) {
+    // Region monitoring is only a wake-up aid; standard updates and significant changes remain.
+  }
+
+  private func armWakeRegion(around location: CLLocation) {
+    guard manager.authorizationStatus == .authorizedAlways, presenceVisible, !serverSuspended,
+      CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self),
+      location.horizontalAccuracy > 0, location.horizontalAccuracy <= 100 else { return }
+    let current = manager.monitoredRegions.first { $0.identifier == LocationPolicy.wakeRegionIdentifier } as? CLCircularRegion
+    if let current = current,
+      CLLocation(latitude: current.center.latitude, longitude: current.center.longitude)
+        .distance(from: location) < 50 { return }
+    let radius = min(Self.wakeRegionRadius, manager.maximumRegionMonitoringDistance)
+    let region = CLCircularRegion(center: location.coordinate, radius: radius,
+                                  identifier: LocationPolicy.wakeRegionIdentifier)
+    region.notifyOnEntry = false
+    region.notifyOnExit = true
+    manager.startMonitoring(for: region) // Same identifier replaces the previous circle.
+  }
+
+  private func disarmWakeRegion() {
+    for region in manager.monitoredRegions where region.identifier == LocationPolicy.wakeRegionIdentifier {
+      manager.stopMonitoring(for: region)
+    }
+  }
+
   public func locationManager(
     _ manager: CLLocationManager,
     didVisit visit: CLVisit
@@ -657,6 +696,7 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
   }
 
   private func stopLocationSensors() {
+    disarmWakeRegion()
     stationaryMonitor.reset()
     policy.resetRestEvidence()
     manager.stopUpdatingLocation()
@@ -898,6 +938,7 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
     if reply.accepted {
       lastSentAt = Date()
       lastSentLocation = location
+      armWakeRegion(around: location)
       latestLocation = newest(location,latestLocation)
       retryLocation = nil
       retryAttempt = 0

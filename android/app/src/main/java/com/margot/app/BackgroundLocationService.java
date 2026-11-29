@@ -88,6 +88,20 @@ public final class BackgroundLocationService extends Service implements Location
     private Sensor motionSensor;
     private boolean motionArmed;
     private boolean providerReceiverRegistered;
+    private android.net.ConnectivityManager connectivity;
+    private boolean networkCallbackRegistered;
+    // Wi-Fi <-> mobile data, or back from no signal: resend now instead of waiting up to 2 min of backoff.
+    private final android.net.ConnectivityManager.NetworkCallback networkEvents =
+        new android.net.ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(android.net.Network network) {
+                mainHandler.post(() -> {
+                    if (destroyed || !running || sending || lastUsableLocation == null || !canRun(BackgroundLocationService.this)) return;
+                    policy.networkRestored();
+                    mainHandler.removeCallbacks(retry);
+                    sendLocation(new Location(lastUsableLocation));
+                });
+            }
+        };
     private final BroadcastReceiver providerEvents = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (destroyed || !running) return;
@@ -147,7 +161,9 @@ public final class BackgroundLocationService extends Service implements Location
                 refreshAcquisition(true);
             }
             if (destroyed || !running) return;
-            // No periodic 20 s GPS bursts while still: coarse fixes now confirm presence (stillHereConfirmation).
+            // No periodic GPS bursts while still: coarse fixes confirm presence (stillHereConfirmation).
+            // Only when even those are missing (e.g. Wi-Fi off, cell-only), one bounded fallback burst.
+            if (awake && acquisition.needsFallbackBurst(now, policy.stationarySendMs)) requestPrecisionBurst();
             mainHandler.postDelayed(this, 30_000);
         }
     };
@@ -205,6 +221,10 @@ public final class BackgroundLocationService extends Service implements Location
             registerReceiver(providerEvents, providerFilter);
         }
         providerReceiverRegistered = true;
+        connectivity = (android.net.ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        try {
+            if (connectivity != null) { connectivity.registerDefaultNetworkCallback(networkEvents); networkCallbackRegistered = true; }
+        } catch (RuntimeException unavailable) { networkCallbackRegistered = false; }
         createNotificationChannel(this);
     }
 
@@ -244,6 +264,10 @@ public final class BackgroundLocationService extends Service implements Location
         if (providerReceiverRegistered) {
             unregisterReceiver(providerEvents);
             providerReceiverRegistered = false;
+        }
+        if (networkCallbackRegistered && connectivity != null) {
+            try { connectivity.unregisterNetworkCallback(networkEvents); } catch (RuntimeException ignored) { }
+            networkCallbackRegistered = false;
         }
         if (instance == this) instance = null;
         removeLocationUpdates();

@@ -46,6 +46,12 @@ final class TestLocationManager: NSObject {
   func stopMonitoringVisits() { visits = false }
   func startMonitoringSignificantLocationChanges() { significant = true }
   func stopMonitoringSignificantLocationChanges() { significant = false }
+  var monitoredRegions = Set<CLRegion>()
+  func startMonitoring(for region: CLRegion) {
+    monitoredRegions = monitoredRegions.filter { $0.identifier != region.identifier }
+    monitoredRegions.insert(region)
+  }
+  func stopMonitoring(for region: CLRegion) { monitoredRegions.remove(region) }
 }
 
 struct TestBackgroundTaskIdentifier: Hashable {
@@ -369,7 +375,24 @@ struct LocationRelaunchTests {
     }
   }
 
+  static func testWakeRegion() {
+    let (coordinator, manager) = started()
+    let wake = CLCircularRegion(center: CLLocationCoordinate2D(latitude: 38, longitude: -25), radius: 100,
+                                identifier: LocationPolicy.wakeRegionIdentifier)
+    manager.startMonitoring(for: wake)
+    manager.stopUpdatingLocation()
+    coordinator.locationManager(manager, didExitRegion: wake)
+    expect(manager.updating && manager.significant && manager.visits, "Leaving the wake circle resumes collection")
+    let other = CLCircularRegion(center: wake.center, radius: 100, identifier: "unrelated")
+    manager.startMonitoring(for: other)
+    deny(coordinator, manager)
+    expect(!manager.monitoredRegions.contains { $0.identifier == LocationPolicy.wakeRegionIdentifier },
+      "Disabling location removes the wake circle")
+    expect(manager.monitoredRegions.contains { $0.identifier == "unrelated" }, "Other regions are untouched")
+  }
+
   static func main() {
+    testWakeRegion()
     testStationaryAcquisition()
     testDenialResumesAndRejectsOldCompletion()
     testPendingRetryCannotEscapePause()
