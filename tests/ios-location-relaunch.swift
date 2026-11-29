@@ -342,12 +342,14 @@ struct LocationRelaunchTests {
       expect(manager.updating && manager.significant && manager.visits, "Movement wake services remain armed")
       TestClock.wall = base + 361_000
       TestDispatchQueue.main.fireTimers()
-      expect(manager.desiredAccuracy == kCLLocationAccuracyNearestTenMeters, "A stale heartbeat briefly checks precision")
+      expect(manager.desiredAccuracy == kCLLocationAccuracyHundredMeters && manager.distanceFilter == kCLDistanceFilterNone,
+        "A stale heartbeat asks for a fresh Wi-Fi/cell fix without waking GPS")
       if exit == "walk" {
-        // No fix during the precise check: the timeout must still release high accuracy.
+        // No fix during the check: the timeout must still restore the distance gate.
         TestDispatchQueue.main.fireTimers()
       } else { receive(362) }
-      expect(manager.desiredAccuracy == kCLLocationAccuracyHundredMeters, "Precision check is bounded")
+      expect(manager.desiredAccuracy == kCLLocationAccuracyHundredMeters && manager.distanceFilter == 30,
+        "Freshness check is bounded")
       switch exit {
       case "walk": receive(370, 65, -1, 25)
       case "train": receive(370, 10, 20, 35)

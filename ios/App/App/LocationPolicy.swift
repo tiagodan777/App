@@ -92,7 +92,8 @@ final class LocationPolicy {
     guard fix.capturedAt>last.capturedAt else { return false }
     if resting {
       // Use capture time: a slow ACK must not cost a whole stationary interval.
-      return fix.accuracy <= 50 && fix.capturedAt - last.capturedAt >= stationarySendMs - 1000
+      // Resting uses Wi-Fi/cell fixes (no GPS); the server accepts up to 100 m.
+      return fix.accuracy <= 100 && fix.capturedAt - last.capturedAt >= stationarySendMs - 1000
     }
     // Limit radio uploads in transport, including forced/resume callbacks. Measure
     // from the attempt, not its ACK: a slow ACK must not turn 10 s callbacks into 20 s.
@@ -171,7 +172,7 @@ final class StationaryLocationMonitor {
         policy.resetRestEvidence()
         return
       }
-      guard accepted, fix.accuracy <= 50 else { return }
+      guard accepted, fix.accuracy <= 100 else { return }
       latestGoodCapture = fix.capturedAt
       if let checkingSince, fix.capturedAt >= checkingSince {
         reduceAccuracy(interval: policy.stationarySendMs / 1000)
@@ -195,7 +196,7 @@ final class StationaryLocationMonitor {
         return
       }
       self.checkingSince = now
-      self.manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+      // Fresh presence without waking GPS: keep 100 m accuracy (Wi-Fi/cell), lift the distance gate briefly.
       self.manager.distanceFilter = kCLDistanceFilterNone
       self.schedule(after: 15) { [weak self] in self?.reduceAccuracy(interval: interval) }
     }

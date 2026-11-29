@@ -36,6 +36,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        // Installs updated from older builds get the watchdog without waiting for a new start().
+        if (BackgroundLocationService.isStartRequested(this)) LocationWatchdogWorker.schedule(this);
 
         // Retoma apenas um serviço anteriormente pedido, se continuar autorizado.
         // Não depende do carregamento da página ou da ligação WebSocket.

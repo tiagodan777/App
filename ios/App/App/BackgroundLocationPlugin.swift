@@ -29,6 +29,8 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
   private let visibilityKey = "margot.background-location.visible"
   private let memberKey = "margot.background-location.member-id"
   private let suspendedKey = "margot.background-location.server-suspended"
+  // Keychain reads are IPC to securityd; didUpdateLocations used to do 2-4 per callback (~1 Hz).
+  private var cachedToken: String?
   private var serverSuspended: Bool { UserDefaults.standard.bool(forKey:suspendedKey) }
 
   private var policy = LocationPolicy()
@@ -434,6 +436,7 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
   }
 
   @objc private func applicationDidBecomeActive() {
+    cachedToken = nil // Re-read once per foreground, in case another owner changed the Keychain.
     stationaryMonitor.reset()
     policy.resetRestEvidence()
     finishPermissionIfActive()
@@ -1175,6 +1178,7 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
       payload: [
         "state_only": true,
         "app_state": background ? "background" : "foreground",
+        "device": deviceStatus(),
       ],
       token: token
     )
@@ -1237,6 +1241,39 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
       completion?(LocationUploadReply(data:data,statusCode:statusCode,error:error), error)
     }
     uploadTask?.resume()
+  }
+
+  /// Diagnostics only (no coordinates or tokens): why a member may stop appearing.
+  private func deviceStatus() -> [String: Any] {
+    let info = Bundle.main.infoDictionary
+    var machine = utsname()
+    uname(&machine)
+    let model = withUnsafeBytes(of: &machine.machine) { raw in
+      String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
+    }
+    let refresh: String
+    switch UIApplication.shared.backgroundRefreshStatus {
+    case .available: refresh = "available"
+    case .denied: refresh = "denied"
+    case .restricted: refresh = "restricted"
+    @unknown default: refresh = "unknown"
+    }
+    let authorization = manager?.authorizationStatus ?? .notDetermined
+    return [
+      "platform": "ios",
+      "app_version": info?["CFBundleShortVersionString"] as? String ?? "",
+      "app_build": info?["CFBundleVersion"] as? String ?? "",
+      "os_version": "ios-" + UIDevice.current.systemVersion,
+      "manufacturer": "Apple",
+      "model": model,
+      "permission": authorizationName(authorization),
+      "background_permission": authorization == .authorizedAlways,
+      "precise": manager?.accuracyAuthorization == .fullAccuracy,
+      "power_save": ProcessInfo.processInfo.isLowPowerModeEnabled,
+      "background_refresh": refresh,
+      "service_running": standardRunning,
+      "start_requested": presenceVisible && readToken() != nil,
+    ]
   }
 
   private func statusData() -> [String: Any] {
@@ -1309,12 +1346,15 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
     ]
     let query = keychainQuery()
     let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-    if status == errSecSuccess { return true }
+    if status == errSecSuccess { cachedToken = token; return true }
     guard status == errSecItemNotFound else { return false }
-    return SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary, nil) == errSecSuccess
+    guard SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary, nil) == errSecSuccess else { return false }
+    cachedToken = token
+    return true
   }
 
   private func readToken() -> String? {
+    if let cachedToken = cachedToken { return cachedToken }
     var query = keychainQuery()
 
     query[kSecReturnData as String] = true
@@ -1328,10 +1368,13 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
       return nil
     }
 
-    return String(data: data, encoding: .utf8)
+    let token = String(data: data, encoding: .utf8)
+    cachedToken = token
+    return token
   }
 
   private func deleteToken() {
+    cachedToken = nil
     UserDefaults.standard.removeObject(forKey:suspendedKey)
     UserDefaults.standard.removeObject(forKey:memberKey)
     MargotLocationPushProbe.shared.sync(visible: false, token: nil)

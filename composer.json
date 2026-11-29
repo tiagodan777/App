@@ -20,6 +20,7 @@
       "@php tests/run.php",
       "@php tests/transport-proximity.php",
       "@php tests/proximity-v2.php",
+      "@php tests/location-device-status.php",
       "@php tests/halloween.php",
       "@php tests/halloween-templates.php",
       "@php tests/halloween-hunt.php",

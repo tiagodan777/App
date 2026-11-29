@@ -107,6 +107,11 @@ try {
             json_response(['success'=>true,'accepted'=>false,'reason'=>'invalid_location_sample']);
         }
     }
+    if (isset($dados['device'])) {
+        // Optional diagnostics from newer builds; never blocks or fails the location update.
+        (new \App\CMS\LocationDeviceStatus($cms->getDatabase()))->record($membroId, $dados['device']);
+        unset($dados['device']);
+    }
     $nearby = $cms->getNearbyPresenceNotification();
     if (!$locationPushProbe && $appEmBackground !== null) {
         try {
