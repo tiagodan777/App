@@ -26,7 +26,7 @@ public final class LocationResumeReceiver extends BroadcastReceiver {
         if (action == NOTIFY) {
             // Location FGS requires location enabled. A later provider broadcast does not
             // grant Android 12+ permission to start one from a stopped background process.
-            BackgroundLocationService.notifyResumeRequired(context);
+            LocationWatchdogWorker.notifyOncePerStop(context, "boot_notified");
             return;
         }
         try {

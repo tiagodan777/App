@@ -64,11 +64,11 @@ public final class LocationPresenceTest {
         assertFalse("bounded to one burst per interval", acquisition.needsFallbackBurst(600_000, 180_000));
     }
 
-    @Test public void watchdogNotificationIsRateLimited() {
+    @Test public void watchdogNotifiesOncePerStop() {
         long hour = 60 * 60_000L;
-        assertTrue(LocationWatchdogWorker.shouldNotify(0, WALL));
-        assertFalse(LocationWatchdogWorker.shouldNotify(WALL - hour, WALL));
-        assertTrue(LocationWatchdogWorker.shouldNotify(WALL - 6 * hour, WALL));
-        assertTrue(LocationWatchdogWorker.shouldNotify(WALL + hour, WALL));
+        assertTrue("first stop ever", LocationWatchdogWorker.shouldNotify(0, WALL - hour));
+        assertFalse("same stop, a day later", LocationWatchdogWorker.shouldNotify(WALL, WALL - hour));
+        assertFalse("same stop, service never ran", LocationWatchdogWorker.shouldNotify(WALL, 0));
+        assertTrue("service ran again, then stopped", LocationWatchdogWorker.shouldNotify(WALL, WALL + hour));
     }
 }

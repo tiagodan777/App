@@ -244,6 +244,7 @@ public final class BackgroundLocationService extends Service implements Location
             }
             registerLocationUpdates();
             running = true;
+            LocationWatchdogWorker.serviceRunning(this);
             mainHandler.removeCallbacks(acquisitionTick);
             mainHandler.post(acquisitionTick);
             return START_STICKY;

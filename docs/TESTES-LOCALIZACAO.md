@@ -40,7 +40,7 @@ adb shell dumpsys location | grep -i -A2 margot
 | 1 | Ambos com app aberta | — | Veem-se em ≤10 s |
 | 2 | Android em segundo plano | Botão Home | Continua visível; `idade_s` < 240 |
 | 3 | iPhone em segundo plano, ecrã bloqueado 20 min | Bloquear | Continua visível; sem GPS (indicador de localização pode aparecer, mas *Energy Impact* baixo) |
-| 4 | App encerrada pelo sistema (Android) | `adb shell am kill com.margot.app` | Serviço volta (notificação permanente) ou, sem "Permitir sempre", aparece "toca para voltares" (≤15 min + 6 h de intervalo) |
+| 4 | App encerrada pelo sistema (Android) | `adb shell am kill com.margot.app` | Serviço volta (notificação permanente) ou, sem "Permitir sempre", aparece "toca para voltares" (≤15 min), **uma só vez** por paragem |
 | 5 | App encerrada pela pessoa (iPhone) | Deslizar para cima no multitarefa | Ao mover >~100 m (Simulate Location), a app acorda sozinha e volta a enviar |
 | 6 | Paragem forçada (Android) | `adb shell am force-stop com.margot.app` | **Esperado parar** até abrir a app (regra do Android, nenhuma app contorna) |
 | 7 | Wi-Fi → dados móveis | `adb shell svc wifi disable` | Continua a enviar pelos dados |

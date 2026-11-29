@@ -18,16 +18,16 @@ import java.util.concurrent.TimeUnit;
 /**
  * Every ~15 min, checks whether the location service the member enabled has died (process killed
  * by the system or a manufacturer battery manager). It restarts it only where Android allows a
- * location foreground service to start from the background; otherwise it posts, at most every
- * 6 hours, the existing "tap to resume" notification. It never starts anything the member did not
- * enable, and it does nothing while the service is running.
+ * location foreground service to start from the background; otherwise it posts the existing
+ * "tap to resume" notification once per stop: never again until the service has run again. It
+ * never starts anything the member did not enable, and it does nothing while the service is running.
  */
 public final class LocationWatchdogWorker extends Worker {
     static final String NAME = "margot-location-watchdog";
     static final int IGNORE = 0, RESTART = 1, NOTIFY = 2;
-    static final long NOTIFY_EVERY_MS = 6 * 60 * 60_000L;
     private static final String PREFS = "margot_location_watchdog";
     private static final String NOTIFIED_AT = "resume_notified_at";
+    private static final String SERVICE_RAN_AT = "service_ran_at";
 
     public LocationWatchdogWorker(@NonNull Context context, @NonNull WorkerParameters parameters) {
         super(context, parameters);
@@ -40,8 +40,15 @@ public final class LocationWatchdogWorker extends Worker {
         return backgroundLocation && backgroundStartAllowed ? RESTART : NOTIFY;
     }
 
-    static boolean shouldNotify(long lastNotifiedAt, long now) {
-        return lastNotifiedAt <= 0 || now - lastNotifiedAt >= NOTIFY_EVERY_MS || now < lastNotifiedAt;
+    /** One notification per stop: only if the service has run since the last notification. */
+    static boolean shouldNotify(long lastNotifiedAt, long serviceRanAt) {
+        return lastNotifiedAt <= 0 || serviceRanAt > lastNotifiedAt;
+    }
+
+    /** Called when the service is really running: the next stop may notify once again. */
+    static void serviceRunning(Context context) {
+        context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(SERVICE_RAN_AT, System.currentTimeMillis()).apply();
     }
 
     static void schedule(Context context) {
@@ -93,18 +100,19 @@ public final class LocationWatchdogWorker extends Worker {
                 action = NOTIFY;
             }
         }
-        if (action == NOTIFY) notifyThrottled(app);
+        if (action == NOTIFY) notifyOncePerStop(app, "watchdog_notified");
         return Result.success();
     }
 
-    private static void notifyThrottled(Context app) {
+    /** Shared by the watchdog and the boot receiver, so a stop never produces two reminders. */
+    static void notifyOncePerStop(Context context, String event) {
+        Context app = context.getApplicationContext();
         SharedPreferences preferences = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        long now = System.currentTimeMillis();
-        if (!shouldNotify(preferences.getLong(NOTIFIED_AT, 0), now)) return;
+        if (!shouldNotify(preferences.getLong(NOTIFIED_AT, 0), preferences.getLong(SERVICE_RAN_AT, 0))) return;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
             && app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
         BackgroundLocationService.notifyResumeRequired(app);
-        BackgroundLocationService.recordEvent(app, "watchdog_notified");
-        preferences.edit().putLong(NOTIFIED_AT, now).apply();
+        BackgroundLocationService.recordEvent(app, event);
+        preferences.edit().putLong(NOTIFIED_AT, System.currentTimeMillis()).apply();
     }
 }
