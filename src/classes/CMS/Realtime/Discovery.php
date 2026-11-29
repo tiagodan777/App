@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\CMS\Realtime;
 
 use App\CMS\ProximityConfig;
+use App\CMS\ProximityRollout;
 use App\CMS\Location;
 use App\CMS\LocationSample;
 use App\CMS\TemporalProximity;
@@ -394,7 +395,8 @@ trait Discovery {
                         continue;
                     }
                     unset($pessoa['faixa_etaria']);
-                    $pessoa['distance_m'] = (int) round($distancia);
+                    // Never expose metre-level distance: repeated readings would allow trilateration.
+                    $pessoa['distance_m'] = (int) (ceil(max(1.0, $distancia) / 50) * 50);
                     $pessoa['profile_access_token'] = $tokenAcessoPerfil;
                     $pessoasVisiveis[] = $pessoa;
                 }
@@ -507,7 +509,7 @@ trait Discovery {
 
     private function confirmarProximidade(string $a, string $b, array $first, array $second, int $now, ?float &$distance = null): bool {
         $key = strcmp($a,$b)<0 ? $a.':'.$b : $b.':'.$a;
-        $distance = $this->locationTimeline()->distance($a,$b,$first,$second,$now);
+        $distance = $this->locationTimeline()->distance($a,$b,$first,$second,$now,ProximityRollout::enabledFor($a,$b));
         if ($distance === null) {
             unset($this->nearbyConfirmation[$key]);
             return false;
