@@ -6,8 +6,7 @@ namespace App\CMS;
 use PDO;
 
 final class NearbyPresenceNotification {
-    // TEMPORÁRIO (29/11/2026): igual a WebSocket::LOCALIZACAO_MAXIMA_IDADE_SEGUNDOS (5 min em vez de 10 min).
-    private const LOCATION_MAX_AGE_SECONDS = 300;
+    private const LOCATION_MAX_AGE_SECONDS = 600;
     private const MINIMUM_NEARBY_PEOPLE = 6;
     private PDO $db;
     private PushNotification $push;
