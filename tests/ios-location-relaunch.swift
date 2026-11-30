@@ -113,8 +113,12 @@ final class TestURLSessionDataTask {
   func resume() { resumed = true }
   func cancel() { canceled = true }
   // Intentionally deliver completions even after cancellation, as URLSession can.
-  func reply(status: Int = 200, accepted: Bool = true) {
-    let data = try! JSONSerialization.data(withJSONObject: ["success": status == 200, "accepted": accepted])
+  // presence "echo": a server that keeps whatever presence the phone sent (the deployed server).
+  func reply(status: Int = 200, accepted: Bool = true, presence: String? = "echo") {
+    var json: [String: Any] = ["success": status == 200, "accepted": accepted]
+    let sent = ((try? JSONSerialization.jsonObject(with: request.httpBody ?? Data())) as? [String: Any])?["presence"] as? [String: Any]
+    if let mode = presence == "echo" ? sent?["mode"] as? String : presence { json["presence"] = mode }
+    let data = try! JSONSerialization.data(withJSONObject: json)
     let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)
     completion(data, response, nil)
   }
@@ -343,9 +347,10 @@ struct LocationRelaunchTests {
       (try? JSONSerialization.jsonObject(with: task.request.httpBody ?? Data())) as? [String: Any] ?? [:]
     }
     func presence(_ task: TestURLSessionDataTask) -> String? { (body(task)["presence"] as? [String: Any])?["mode"] as? String }
+    var serverPresence: String? = "echo"
     func replyAll(accepted: Bool = true) {
       let tasks = uploads
-      while replied < tasks.count { tasks[replied].reply(accepted: accepted); replied += 1 }
+      while replied < tasks.count { tasks[replied].reply(accepted: accepted, presence: serverPresence); replied += 1 }
       TestDispatchQueue.main.drain()
     }
     func at(_ seconds: Double) { TestClock.elapsedNow = seconds * 1000; TestClock.wall = base + seconds * 1000 }
@@ -447,7 +452,31 @@ struct LocationRelaunchTests {
     jam.finish()
   }
 
+  // A server that does not keep the stationary presence (table missing, not a tester, switched
+  // off): the phone must never stop uploading, otherwise the member vanishes after 10 min.
+  static func testPresenceNotKeptByServer() {
+    let run = Run()
+    run.serverPresence = nil
+    becomeStationary(run)
+    expect(run.precise && run.wakeRegion == nil, "Server without presence: stays precise, no geofence")
+    let count = run.uploads.count
+    for t in stride(from: 150.0, through: 900, by: 30) { run.fix(t) }
+    expect(run.uploads.count >= count + 3, "Server without presence: keeps uploading as before (\(run.uploads.count - count))")
+    expect(run.uploads.suffix(3).allSatisfy { run.presence($0) == "moving" }, "and stops claiming stationary for a while")
+    run.at(1500)
+    TestDispatchQueue.main.fireTimers()
+    expect(run.uploads.filter { run.body($0)["presence_only"] as? Bool == true }.isEmpty, "No renewals without a confirmed presence")
+    run.finish()
+    // The server answers "moving" (member not in the rollout): same.
+    let other = Run()
+    other.serverPresence = "moving"
+    becomeStationary(other)
+    expect(other.precise && other.wakeRegion == nil, "Server answering moving: stays precise")
+    other.finish()
+  }
+
   static func main() {
+    testPresenceNotKeptByServer()
     testPresenceStationary()
     testPresenceLeaving()
     testPresenceTransport()

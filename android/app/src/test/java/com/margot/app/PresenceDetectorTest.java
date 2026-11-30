@@ -76,6 +76,12 @@ public class PresenceDetectorTest {
         assertTrue(detector.isStationary());
     }
 
+    @Test public void onlyAServerThatKeptPresenceConfirmsIt() {
+        assertEquals("stationary", new LocationUploadResult(200, true, true, "", "stationary").presence);
+        assertEquals("", new LocationUploadResult(200, true, true, "").presence);
+        assertEquals("", new LocationUploadResult(200, true, true, "", null).presence);
+    }
+
     @Test public void ttlDependsOnGeofence() {
         assertEquals(7200, PresenceGeofence.ttlSeconds(true));
         assertEquals(1800, PresenceGeofence.ttlSeconds(false));

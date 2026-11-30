@@ -225,10 +225,16 @@ final class StationaryLocationMonitor {
   /// Renew the stationary presence without a new fix (presence_only).
   var onRenew: (([String: Any]) -> Void)?
   private(set) var renewals = 0, transitions = 0
+  /// Stationary is only trusted after the server answered presence = "stationary".
+  /// Until then (or if it never does) the owner keeps uploading as before.
+  private(set) var confirmed = false
+  private var unsupportedUntil: Date = .distantPast
+  static let unsupportedPause: TimeInterval = 30 * 60
   /// Battery percentage (-1 unknown) and charging. The server shortens or drops the stationary
   /// validity when the phone is about to die (no "ghost" for hours after it switches off).
   var battery: () -> (level: Int, charging: Bool) = StationaryLocationMonitor.systemBattery
-  var isResting: Bool { detector.stationary }
+  var isResting: Bool { detector.stationary && confirmed }
+  var awaitingConfirmation: Bool { detector.stationary && !confirmed }
 
   static func systemBattery() -> (level: Int, charging: Bool) {
     #if canImport(UIKit) && os(iOS)
@@ -248,7 +254,7 @@ final class StationaryLocationMonitor {
     guard detector.stationary else { return ["mode": "moving"] }
     let power = battery()
     return ["mode": "stationary", "radius_m": Int(Self.regionRadius),
-            "ttl_s": regionArmed ? Self.ttlWithWakeRegion : Self.ttlWithoutWakeRegion,
+            "ttl_s": regionPossible ? Self.ttlWithWakeRegion : Self.ttlWithoutWakeRegion,
             "battery": power.level, "charging": power.charging]
   }
 
@@ -257,19 +263,22 @@ final class StationaryLocationMonitor {
     timer?.cancel()
     timer = nil
     detector.reset()
+    confirmed = false
     disarmRegion()
     precise()
   }
 
   func observe(_ fix: LocationPolicy.Fix, location: CLLocation, background: Bool) {
+    // The server did not keep a previous stationary presence: behave as before for a while.
+    if !detector.stationary && Date() < unsupportedUntil { return }
     guard let event = detector.observe(fix) else { return }
     switch event {
     case .becameStationary(let anchor):
       transitions += 1
-      Self.log.notice("LOCATION_PRESENCE stationary (accuracy \(Int(anchor.accuracy), privacy: .public) m)")
-      armRegion(around: anchor)
-      if background { cheap() }
-      scheduleRenewal()
+      confirmed = false
+      pendingBackground = background
+      pendingAnchor = anchor
+      Self.log.notice("LOCATION_PRESENCE stationary? (accuracy \(Int(anchor.accuracy), privacy: .public) m, waiting for the server)")
       let sample = CLLocation(
         coordinate: CLLocationCoordinate2D(latitude: anchor.latitude, longitude: anchor.longitude),
         altitude: 0, horizontalAccuracy: anchor.accuracy, verticalAccuracy: -1, course: -1, speed: 0,
@@ -281,9 +290,33 @@ final class StationaryLocationMonitor {
     }
   }
 
+  private var pendingBackground = false
+  private var pendingAnchor: LocationPolicy.Fix?
+
+  /// Reply to an accepted upload that carried presence "stationary".
+  /// Only "stationary" from the server lets the phone stop uploading and switch off GPS.
+  func presenceAccepted(serverPresence: String?, background: Bool) {
+    guard detector.stationary, !confirmed else { return }
+    guard serverPresence == "stationary", let anchor = pendingAnchor ?? detector.anchor else {
+      Self.log.notice("LOCATION_PRESENCE not kept by the server: uploading as before")
+      unsupportedUntil = Date().addingTimeInterval(Self.unsupportedPause)
+      timer?.cancel()
+      timer = nil
+      _ = detector.forceMoving()
+      disarmRegion()
+      precise()
+      return
+    }
+    confirmed = true
+    Self.log.notice("LOCATION_PRESENCE stationary confirmed")
+    armRegion(around: anchor)
+    if background || pendingBackground { cheap() }
+    scheduleRenewal()
+  }
+
   /// The member left the ~150 m circle (also delivered after iOS relaunches a closed app).
   func regionExited() {
-    guard detector.stationary || regionArmed else { return }
+    // Always act: the circle may have been armed by the other location owner (plugin/coordinator).
     leaveStationary(reason: "geofence exit")
     onMoving?(nil)
   }
@@ -301,6 +334,7 @@ final class StationaryLocationMonitor {
     timer?.cancel()
     timer = nil
     _ = detector.forceMoving()
+    confirmed = false
     disarmRegion()
     precise()
   }
@@ -308,7 +342,7 @@ final class StationaryLocationMonitor {
   private func scheduleRenewal() {
     timer?.cancel()
     let work = DispatchWorkItem { [weak self] in
-      guard let self, self.detector.stationary else { return }
+      guard let self, self.detector.stationary, self.confirmed else { return }
       self.renewals += 1
       Self.log.notice("LOCATION_PRESENCE renew #\(self.renewals, privacy: .public)")
       self.onRenew?(self.presencePayload)
@@ -329,6 +363,10 @@ final class StationaryLocationMonitor {
   private func cheap() {
     manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
     manager.distanceFilter = 50
+  }
+
+  private var regionPossible: Bool {
+    manager.authorizationStatus == .authorizedAlways && CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self)
   }
 
   private func armRegion(around anchor: LocationPolicy.Fix) {
@@ -386,6 +424,8 @@ struct LocationUploadReply {
   let success: Bool
   let accepted: Bool
   let reason: String?
+  /// What the server did with presence ("stationary" only when it stored it).
+  let presence: String?
 
   init(data: Data?, statusCode: Int?, error: Error?) {
     self.statusCode = statusCode
@@ -395,6 +435,7 @@ struct LocationUploadReply {
     let acceptance = json?["accepted"]
     accepted = success && (acceptance == nil || acceptance as? Bool == true)
     reason = json?["reason"] as? String
+    presence = json?["presence"] as? String
   }
 }
 

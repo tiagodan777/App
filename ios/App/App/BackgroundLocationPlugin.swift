@@ -592,7 +592,7 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
     presenceRetry?.cancel()
     presenceRetry = nil
     guard let sample = presenceSample, presenceVisible, !serverSuspended else { return }
-    guard isUsableLocation(sample, maxAge: 90), stationaryMonitor.isResting else {
+    guard isUsableLocation(sample, maxAge: 90), stationaryMonitor.awaitingConfirmation else {
       presenceSample = nil
       return
     }
@@ -874,7 +874,9 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
     sending = true
     let generation = sendGeneration
 
-    send(payload: locationPayload(location), token: token) {
+    let payload = locationPayload(location)
+    let sentStationary = (payload["presence"] as? [String: Any])?["mode"] as? String == "stationary"
+    send(payload: payload, token: token) {
       [weak self] reply, error in
 
       DispatchQueue.main.async {
@@ -882,6 +884,10 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
         // A temporarily unreadable Keychain must not leave this session busy forever.
         self.sending = false
         guard self.readToken() == token else { return }
+        if reply.accepted && sentStationary {
+          self.stationaryMonitor.presenceAccepted(serverPresence: reply.presence,
+            background: UIApplication.shared.applicationState != .active)
+        }
         self.finishLocationSending(
           location,
           reply: reply,

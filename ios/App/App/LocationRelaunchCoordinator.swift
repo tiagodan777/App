@@ -268,7 +268,7 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
     presenceRetry?.cancel()
     presenceRetry = nil
     guard !stopped, !paused, let sample = presenceSample else { return }
-    guard isUsableLocation(sample, maxAge: 90), stationaryMonitor.isResting else {
+    guard isUsableLocation(sample, maxAge: 90), stationaryMonitor.awaitingConfirmation else {
       presenceSample = nil
       return
     }
@@ -418,6 +418,7 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
       "location_policy_version": 1,
       "presence": stationaryMonitor.presencePayload,
     ]
+    let sentStationary = (payload["presence"] as? [String: Any])?["mode"] as? String == "stationary"
 
     guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
       sending = false
@@ -446,7 +447,11 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
           self.endBackgroundTask()
           return
         }
-        self.finishSend(location, reply:LocationUploadReply(data:data,statusCode:statusCode,error:error), error:error)
+        let reply = LocationUploadReply(data:data,statusCode:statusCode,error:error)
+        if reply.accepted && sentStationary {
+          self.stationaryMonitor.presenceAccepted(serverPresence: reply.presence, background: true)
+        }
+        self.finishSend(location, reply:reply, error:error)
       }
     }
     uploadTask?.resume()
