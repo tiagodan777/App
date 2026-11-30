@@ -43,6 +43,10 @@
     var minHeightAnterior = null;
     var frameTeclado = null;
     var observadorFormulario = null;
+    // Último destino aplicado com o teclado aberto (null = nenhum).
+    var destinoTecladoY = null;
+    // Mesma curva do fecho, próxima da animação do teclado no iOS.
+    var TRANSICAO_TECLADO = 'transform 313ms cubic-bezier(.335,.884,.381,.961)';
 
     var compose = window.MargotMiniCompose($formMensagem[0], {
         onError: function (message) {
@@ -308,10 +312,19 @@
         }
         var rect = $formMensagem[0].getBoundingClientRect();
         // Usar a posição efetivamente desenhada, não o destino da animação anterior.
-        var destinoY = obterTranslateY(menu) + (topoTeclado - 12 - rect.bottom);
+        var destinoY = Math.round(obterTranslateY(menu) + (topoTeclado - 12 - rect.bottom));
+        // keyboardDidShow, visualViewport e ResizeObserver repetem o cálculo.
+        // Se o destino não mudou, não mexer: cortaria a animação a meio.
+        if (destinoTecladoY !== null && Math.abs(destinoY - destinoTecladoY) < 1) {
+            document.body.classList.add('margot-mini-menu-teclado');
+            return;
+        }
+        destinoTecladoY = destinoY;
         $miniMenu.css({
-            transition: 'none',
-            transform: 'translate3d(0,' + Math.round(destinoY) + 'px,0)'
+            // No iOS o keyboardWillShow chega antes de o teclado subir: acompanhá-lo
+            // em vez de saltar logo para o destino. No Android fica como estava.
+            transition: eIOSNativo() ? TRANSICAO_TECLADO : 'none',
+            transform: 'translate3d(0,' + destinoY + 'px,0)'
         });
         document.body.classList.add('margot-mini-menu-teclado');
     }
@@ -332,6 +345,7 @@
         cancelarRestauracao();
         tecladoAberto = false;
         alturaTeclado = 0;
+        destinoTecladoY = null;
         if (frameTeclado !== null) {
             window.cancelAnimationFrame(frameTeclado);
             frameTeclado = null;
@@ -352,9 +366,7 @@
         }
 
         $miniMenu.css({
-            transition: animar
-                ? 'transform 313ms cubic-bezier(.335,.884,.381,.961)'
-                : 'none',
+            transition: animar ? TRANSICAO_TECLADO : 'none',
             transform: 'translate3d(0,' + destinoY + 'px,0)'
         });
 

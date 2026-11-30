@@ -14,6 +14,7 @@ final class LanguageTemplateLoader implements LoaderInterface
     private const MINI_MEDIA_VERSION = '20261127-mini-menu-fotos-4';
     private const FLUIDITY_VERSION = '20261009-fluidity-haptics-1';
     private const KEYBOARD_VERSION = '20261009-mini-keyboard-3';
+    private const MINI_KEYBOARD_VERSION = '20261129-mini-keyboard-suave-1';
         private const STABILITY_VERSION = '20261018-push-recovery-1';
     private const VERSION = '20261007-reaction-push-1';
     private const CHAT_VERSION = '20261008-connection-haptic-2';
@@ -126,6 +127,13 @@ final class LanguageTemplateLoader implements LoaderInterface
                 $code
             ) ?? $code;
         }
+
+        // Só o mini-menu: não mudar o URL dos scripts de localização.
+        $code = preg_replace(
+            '~js/index-mini-menu\.js(?:\?v=[^"\s<>]*)?~',
+            'js/index-mini-menu.js?v=' . self::MINI_KEYBOARD_VERSION,
+            $code
+        ) ?? $code;
 
         foreach (['js/javascript-geral.js', 'js/hey-vibracao.js'] as $asset) {
             $code = preg_replace(
@@ -275,6 +283,8 @@ final class LanguageTemplateLoader implements LoaderInterface
             . self::STABILITY_VERSION
             . ':'
             . self::KEYBOARD_VERSION
+            . ':'
+            . self::MINI_KEYBOARD_VERSION
             . ':'
             . self::FLUIDITY_VERSION
             . ':'
