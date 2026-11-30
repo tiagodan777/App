@@ -31,19 +31,20 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
   private let suspendedKey = "margot.background-location.server-suspended"
   // Keychain reads are IPC to securityd; didUpdateLocations used to do 2-4 per callback (~1 Hz).
   private var cachedToken: String?
-  // Wake-up safety net: if iOS terminates the app (or the member closes it), leaving this
-  // ~100 m circle relaunches Margot much sooner than significant changes (~500 m).
-  static let wakeRegionRadius: CLLocationDistance = 100
   private var serverSuspended: Bool { UserDefaults.standard.bool(forKey:suspendedKey) }
 
   private var policy = LocationPolicy()
   private var standardRunning = false
   private lazy var stationaryMonitor: StationaryLocationMonitor = {
     let monitor = StationaryLocationMonitor(manager: manager)
-    // "Still here" confirmed by the wake circle: same upload path and rate limit as a real fix.
-    monitor.onStillHere = { [weak self] location in self?.queueLocation(location, force: false) }
+    monitor.onStationary = { [weak self] sample in self?.sendPresenceSample(sample) }
+    monitor.onMoving = { [weak self] location in self?.presenceBecameMoving(location) }
+    monitor.onRenew = { [weak self] presence in self?.sendPresenceOnly(presence) }
     return monitor
   }()
+  // The one sample that tells the server "stationary here"; retried until the upload policy allows it.
+  private var presenceSample: CLLocation?
+  private var presenceRetry: DispatchWorkItem?
   private let retryDelays: [TimeInterval] = [5, 15, 30, 60, 120]
 
   private var manager: CLLocationManager!
@@ -537,12 +538,13 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
     let fresh = locations.sorted { $0.timestamp < $1.timestamp }.filter {
       let fix = LocationPolicy.fix($0)
       let now = LocationPolicy.wallNow
-      let accepted = policy.observe(fix, now, LocationPolicy.elapsedNow)
-      stationaryMonitor.observe(fix, accepted: accepted, policy: policy,
-        background: UIApplication.shared.applicationState == .background, now: now)
-      return accepted
+      return policy.observe(fix, now, LocationPolicy.elapsedNow)
     }
     guard let location = fresh.last else { return }
+    for accepted in fresh {
+      stationaryMonitor.observe(LocationPolicy.fix(accepted), location: accepted,
+        background: UIApplication.shared.applicationState != .active)
+    }
     latestLocation = location
 
     /*
@@ -571,16 +573,8 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
 
   public func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
     guard region.identifier == LocationPolicy.wakeRegionIdentifier else { return }
-    // The member left the place we last confirmed: get precise, fresh fixes again.
-    stationaryMonitor.reset()
-    policy.resetRestEvidence()
-    resumeMonitoringIfStale()
-    if presenceVisible { sendBestAvailableLocationOrRequest(allowBackground: true) }
-  }
-
-  public func locationManager(_ manager: CLLocationManager, didDetermineState state: CLRegionState,
-                              for region: CLRegion) {
-    stationaryMonitor.regionStateDetermined(state, for: region)
+    // The member left the place where they were stationary: precise fixes again.
+    stationaryMonitor.regionExited()
   }
 
   public func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?,
@@ -588,25 +582,56 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
     // Region monitoring is only a wake-up aid; standard updates and significant changes remain.
   }
 
-  private func armWakeRegion(around location: CLLocation) {
-    guard manager.authorizationStatus == .authorizedAlways, presenceVisible, !serverSuspended,
-      CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self),
-      location.horizontalAccuracy > 0, location.horizontalAccuracy <= 100 else { return }
-    let current = manager.monitoredRegions.first { $0.identifier == LocationPolicy.wakeRegionIdentifier } as? CLCircularRegion
-    if let current = current,
-      CLLocation(latitude: current.center.latitude, longitude: current.center.longitude)
-        .distance(from: location) < 50 { return }
-    let radius = min(Self.wakeRegionRadius, manager.maximumRegionMonitoringDistance)
-    let region = CLCircularRegion(center: location.coordinate, radius: radius,
-                                  identifier: LocationPolicy.wakeRegionIdentifier)
-    region.notifyOnEntry = false
-    region.notifyOnExit = true
-    manager.startMonitoring(for: region) // Same identifier replaces the previous circle.
+  private func sendPresenceSample(_ sample: CLLocation) {
+    presenceSample = sample
+    latestLocation = newest(sample, latestLocation)
+    attemptPresenceSample()
   }
 
-  private func disarmWakeRegion() {
-    for region in manager.monitoredRegions where region.identifier == LocationPolicy.wakeRegionIdentifier {
-      manager.stopMonitoring(for: region)
+  private func attemptPresenceSample() {
+    presenceRetry?.cancel()
+    presenceRetry = nil
+    guard let sample = presenceSample, presenceVisible, !serverSuspended else { return }
+    guard isUsableLocation(sample, maxAge: 90), stationaryMonitor.isResting else {
+      presenceSample = nil
+      return
+    }
+    if sending { return } // processPendingAfterSend retries.
+    if policy.shouldSend(LocationPolicy.fix(sample), LocationPolicy.wallNow, LocationPolicy.elapsedNow,
+                         force: true, resting: false) {
+      presenceSample = nil
+      performLocationSend(sample)
+      return
+    }
+    let work = DispatchWorkItem { [weak self] in self?.attemptPresenceSample() }
+    presenceRetry = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
+  }
+
+  private func presenceBecameMoving(_ location: CLLocation?) {
+    presenceSample = nil
+    presenceRetry?.cancel()
+    presenceRetry = nil
+    resumeMonitoringIfStale()
+    if let location, isUsableLocation(location, maxAge: 90) {
+      queueLocation(location, force: true)
+    } else {
+      // No fresh fix yet: clear the server's "stationary" now; precise fixes follow.
+      sendPresenceOnly(["mode": "moving"])
+    }
+  }
+
+  private func sendPresenceOnly(_ presence: [String: Any]) {
+    guard let token = readToken(), presenceVisible, !serverSuspended else { return }
+    send(payload: ["presence_only": true, "presence": presence, "active": true, "visible": true,
+                   "app_state": currentAppStateName()], token: token) { [weak self] reply, _ in
+      DispatchQueue.main.async {
+        guard let self else { return }
+        if self.handleUnauthorized(reply.statusCode) { return }
+        if reply.success && !reply.accepted && (presence["mode"] as? String) == "stationary" {
+          self.stationaryMonitor.renewalRejected()
+        }
+      }
     }
   }
 
@@ -706,7 +731,9 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
   }
 
   private func stopLocationSensors() {
-    disarmWakeRegion()
+    presenceSample = nil
+    presenceRetry?.cancel()
+    presenceRetry = nil
     stationaryMonitor.reset()
     policy.resetRestEvidence()
     manager.stopUpdatingLocation()
@@ -805,6 +832,8 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
     }
 
     guard presenceVisible else { return }
+    // Stationary: the server keeps the presence; ordinary fixes are not uploaded (renewals are).
+    guard !stationaryMonitor.isResting else { return }
 
     queueLocation(location, force:false)
   }
@@ -814,7 +843,7 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
     latestLocation = newest(location,latestLocation)
     guard let chosen = latestLocation,
       policy.shouldSend(LocationPolicy.fix(chosen), LocationPolicy.wallNow, LocationPolicy.elapsedNow,
-                        force: force, resting: stationaryMonitor.isResting)
+                        force: force, resting: stationaryMonitor.isResting && !force)
     else { return }
     let location = chosen
 
@@ -830,7 +859,7 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
   private func performLocationSend(_ location: CLLocation) {
     guard let token = readToken(), presenceVisible, !serverSuspended, !sending,
       policy.shouldSend(LocationPolicy.fix(location), LocationPolicy.wallNow, LocationPolicy.elapsedNow,
-                        force: true, resting: stationaryMonitor.isResting)
+                        force: true, resting: false)
     else { return }
     policy.attempted(LocationPolicy.elapsedNow)
 
@@ -948,7 +977,6 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
     if reply.accepted {
       lastSentAt = Date()
       lastSentLocation = location
-      armWakeRegion(around: location)
       latestLocation = newest(location,latestLocation)
       retryLocation = nil
       retryAttempt = 0
@@ -1002,6 +1030,11 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
       pendingLocation = nil
       retryLocation = nil
       deletePendingLocation()
+      return
+    }
+
+    if presenceSample != nil {
+      attemptPresenceSample()
       return
     }
 
@@ -1158,6 +1191,7 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
       "active": true,
       "visible": true,
       "app_state": currentAppStateName(),
+      "presence": stationaryMonitor.presencePayload,
     ]
   }
 
@@ -1336,8 +1370,9 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
       "diagnostics": policy.diagnostics,
       "native_location_running": standardRunning,
       "stationary_acquisition": stationaryMonitor.isResting,
-      "still_here_sent": stationaryMonitor.stillHereSent,
-      "rest_precise_checks": stationaryMonitor.preciseChecks,
+      "presence": stationaryMonitor.presencePayload,
+      "presence_renewals": stationaryMonitor.renewals,
+      "presence_transitions": stationaryMonitor.transitions,
       "active": monitoring,
       "visible": presenceVisible,
       "collection_suspended": serverSuspended,

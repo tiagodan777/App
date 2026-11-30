@@ -52,8 +52,8 @@ final class TestLocationManager: NSObject {
     monitoredRegions.insert(region)
   }
   func stopMonitoring(for region: CLRegion) { monitoredRegions.remove(region) }
-  var stateRequests = [CLRegion]()
-  func requestState(for region: CLRegion) { stateRequests.append(region) }
+  static func isMonitoringAvailable(for regionClass: AnyClass) -> Bool { true }
+  var maximumRegionMonitoringDistance: CLLocationDistance = 10_000
 }
 
 struct TestBackgroundTaskIdentifier: Hashable {
@@ -328,160 +328,129 @@ struct LocationRelaunchTests {
     }
   }
 
-  static func testStationaryAcquisition() {
-    for exit in ["walk", "train", "foreground", "handoff", "denied"] {
-      let (coordinator, manager) = started()
-      let base = Date().timeIntervalSince1970 * 1000
-      TestApplication.shared.applicationState = .background
-      func receive(_ seconds: Int, _ metres: Double = 0, _ speed: Double = 0, _ accuracy: Double = 10) {
-        TestClock.elapsedNow = Double(seconds) * 1000
-        TestClock.wall = base + TestClock.elapsedNow
-        let location = CLLocation(coordinate: .init(latitude: 38 + metres/111195, longitude: -27),
-          altitude: 0, horizontalAccuracy: accuracy, verticalAccuracy: -1, course: -1, speed: speed,
-          timestamp: Date(timeIntervalSince1970: TestClock.wall! / 1000))
-        coordinator.locationManager(manager, didUpdateLocations: [location])
-        TestDispatchQueue.main.drain()
-      }
-      for t in stride(from: 0, through: 150, by: 30) { receive(t) }
-      expect(manager.desiredAccuracy == kCLLocationAccuracyNearestTenMeters, "Early rest stays precise")
-      receive(181)
-      expect(manager.desiredAccuracy == kCLLocationAccuracyHundredMeters && manager.distanceFilter == 30,
-        "Stable background readings lower actual sensor effort")
-      expect(manager.updating && manager.significant && manager.visits, "Movement wake services remain armed")
-      TestClock.wall = base + 361_000
-      TestDispatchQueue.main.fireTimers()
-      expect(manager.desiredAccuracy == kCLLocationAccuracyNearestTenMeters && manager.distanceFilter == kCLDistanceFilterNone,
-        "A stale heartbeat asks briefly for a fresh precise fix")
-      if exit == "walk" {
-        // No fix during the check: the timeout must still restore the distance gate.
-        TestDispatchQueue.main.fireTimers()
-      } else { receive(362) }
-      expect(manager.desiredAccuracy == kCLLocationAccuracyHundredMeters && manager.distanceFilter == 30,
-        "Freshness check is bounded")
-      switch exit {
-      case "walk": receive(370, 65, -1, 25)
-      case "train": receive(370, 10, 20, 35)
-      case "foreground":
-        TestApplication.shared.applicationState = .active
-        receive(370)
-      case "denied": deny(coordinator, manager)
-      default: coordinator.stop(preserveWakeMonitoring: true)
-      }
-      TestDispatchQueue.main.fireTimers()
-      expect(manager.desiredAccuracy == kCLLocationAccuracyNearestTenMeters
-        && manager.distanceFilter == kCLDistanceFilterNone, "Leave rest on " + exit)
-      if exit == "denied" || exit == "handoff" { expect(!manager.updating, "No restart after " + exit) }
-      coordinator.stop()
-      TestClock.wall = nil
+  // Presence: stationary is a state that lasts on the server; the phone stops GPS and arms a geofence.
+  final class Run {
+    let coordinator: LocationRelaunchCoordinator
+    let manager: TestLocationManager
+    let base = Date().timeIntervalSince1970 * 1000
+    var replied = 0
+    init() {
+      (coordinator, manager) = LocationRelaunchTests.started()
       TestApplication.shared.applicationState = .background
     }
-  }
-
-  static func testWakeRegion() {
-    let (coordinator, manager) = started()
-    let wake = CLCircularRegion(center: CLLocationCoordinate2D(latitude: 38, longitude: -25), radius: 100,
-                                identifier: LocationPolicy.wakeRegionIdentifier)
-    manager.startMonitoring(for: wake)
-    manager.stopUpdatingLocation()
-    coordinator.locationManager(manager, didExitRegion: wake)
-    expect(manager.updating && manager.significant && manager.visits, "Leaving the wake circle resumes collection")
-    let other = CLCircularRegion(center: wake.center, radius: 100, identifier: "unrelated")
-    manager.startMonitoring(for: other)
-    deny(coordinator, manager)
-    expect(!manager.monitoredRegions.contains { $0.identifier == LocationPolicy.wakeRegionIdentifier },
-      "Disabling location removes the wake circle")
-    expect(manager.monitoredRegions.contains { $0.identifier == "unrelated" }, "Other regions are untouched")
-  }
-
-  // Still phone at rest: the wake circle confirms presence without GPS; otherwise a bounded GPS check.
-  static func testStillHereWithoutGps() {
-    for answer in ["inside", "outside", "silent", "stale", "no-circle"] {
-      let (coordinator, manager) = started()
-      let base = Date().timeIntervalSince1970 * 1000
-      TestApplication.shared.applicationState = .background
-      var replied = 0
-      func uploads() -> [TestURLSessionDataTask] { TestURLSession.instances.flatMap(\.tasks) }
-      func replyAll() {
-        let tasks = uploads()
-        while replied < tasks.count { tasks[replied].reply(); replied += 1 }
-        TestDispatchQueue.main.drain()
-      }
-      func at(_ seconds: Double) { TestClock.elapsedNow = seconds * 1000; TestClock.wall = base + seconds * 1000 }
-      func receive(_ seconds: Double) {
-        at(seconds)
-        let location = CLLocation(coordinate: .init(latitude: 38, longitude: -27), altitude: 0,
-          horizontalAccuracy: 10, verticalAccuracy: -1, course: -1, speed: 0,
-          timestamp: Date(timeIntervalSince1970: TestClock.wall! / 1000))
-        coordinator.locationManager(manager, didUpdateLocations: [location])
-        TestDispatchQueue.main.drain()
-        replyAll()
-      }
-      func body(_ task: TestURLSessionDataTask) -> [String: Any] {
-        (try? JSONSerialization.jsonObject(with: task.request.httpBody ?? Data())) as? [String: Any] ?? [:]
-      }
-      for t in stride(from: 0.0, through: 150, by: 30) { receive(t) }
-      receive(181)
-      expect(manager.desiredAccuracy == kCLLocationAccuracyHundredMeters && manager.distanceFilter == 30,
-        "Rest lowers sensor effort (\(answer))")
-      let wake = CLCircularRegion(center: .init(latitude: 38, longitude: -27), radius: 100,
-                                  identifier: LocationPolicy.wakeRegionIdentifier)
-      if answer != "no-circle" { manager.startMonitoring(for: wake) }
-      let before = uploads().count
-      coordinator.locationManager(manager, didDetermineState: .inside, for: wake)
+    var uploads: [TestURLSessionDataTask] { TestURLSession.instances.flatMap(\.tasks) }
+    func body(_ task: TestURLSessionDataTask) -> [String: Any] {
+      (try? JSONSerialization.jsonObject(with: task.request.httpBody ?? Data())) as? [String: Any] ?? [:]
+    }
+    func presence(_ task: TestURLSessionDataTask) -> String? { (body(task)["presence"] as? [String: Any])?["mode"] as? String }
+    func replyAll(accepted: Bool = true) {
+      let tasks = uploads
+      while replied < tasks.count { tasks[replied].reply(accepted: accepted); replied += 1 }
       TestDispatchQueue.main.drain()
-      expect(uploads().count == before, "An unrequested region state never uploads (\(answer))")
-      at(answer == "stale" ? 181 + 15 * 60 : 361)
-      TestDispatchQueue.main.fireTimers()
-      switch answer {
-      case "inside":
-        expect(manager.stateRequests.count == 1 && manager.desiredAccuracy == kCLLocationAccuracyHundredMeters,
-          "A stale heartbeat first asks the wake circle, without GPS")
-        coordinator.locationManager(manager, didDetermineState: .inside, for: wake)
-        TestDispatchQueue.main.drain()
-        expect(uploads().count == before + 1, "Inside the circle sends a still-here location")
-        let sent = body(uploads().last!)
-        expect((sent["timestamp"] as? Double).map { abs($0 - TestClock.wall!) < 1 } == true
-          && (sent["latitude"] as? Double).map { abs($0 - 38) < 0.000001 } == true
-          && (sent["accuracy"] as? Double) == 10, "Still-here is the last good fix with the current time")
-        expect(manager.desiredAccuracy == kCLLocationAccuracyHundredMeters && manager.distanceFilter == 30,
-          "Still-here never wakes GPS")
-        replyAll()
-        at(541)
-        TestDispatchQueue.main.fireTimers()
-        coordinator.locationManager(manager, didDetermineState: .inside, for: wake)
-        TestDispatchQueue.main.drain()
-        expect(manager.stateRequests.count == 2 && uploads().count == before + 2,
-          "Still-here repeats every stationary interval")
-        replyAll()
-        at(181 + 15 * 60 + 1)
-        TestDispatchQueue.main.fireTimers()
-        expect(manager.stateRequests.count == 2 && manager.desiredAccuracy == kCLLocationAccuracyNearestTenMeters,
-          "A precise check still runs every 15 minutes")
-      case "outside":
-        coordinator.locationManager(manager, didDetermineState: .outside, for: wake)
-        TestDispatchQueue.main.drain()
-        expect(uploads().count == before && manager.desiredAccuracy == kCLLocationAccuracyNearestTenMeters
-          && manager.distanceFilter == kCLDistanceFilterNone, "Outside the circle: bounded precise check, no still-here")
-      case "silent":
-        TestDispatchQueue.main.fireTimers() // region state timeout
-        expect(uploads().count == before && manager.desiredAccuracy == kCLLocationAccuracyNearestTenMeters,
-          "No answer from the circle: bounded precise check")
-      default: // stale precise evidence, or no circle armed
-        expect(manager.stateRequests.isEmpty && manager.desiredAccuracy == kCLLocationAccuracyNearestTenMeters,
-          "Without a recent precise check or a circle, go straight to the precise check (\(answer))")
-      }
-      TestDispatchQueue.main.fireTimers()
-      expect(manager.desiredAccuracy == kCLLocationAccuracyHundredMeters && manager.distanceFilter == 30,
-        "Every check is bounded (\(answer))")
-      coordinator.stop()
-      TestClock.wall = nil
     }
+    func at(_ seconds: Double) { TestClock.elapsedNow = seconds * 1000; TestClock.wall = base + seconds * 1000 }
+    func fix(_ seconds: Double, x metres: Double = 0, accuracy: Double = 10, speed: Double = 0, reply: Bool = true) {
+      at(seconds)
+      let location = CLLocation(coordinate: .init(latitude: 38, longitude: -27 + metres / 87_620), altitude: 0,
+        horizontalAccuracy: accuracy, verticalAccuracy: -1, course: -1, speed: speed,
+        timestamp: Date(timeIntervalSince1970: TestClock.wall! / 1000))
+      coordinator.locationManager(manager, didUpdateLocations: [location])
+      TestDispatchQueue.main.drain()
+      if reply { replyAll() }
+    }
+    var wakeRegion: CLCircularRegion? {
+      manager.monitoredRegions.first { $0.identifier == LocationPolicy.wakeRegionIdentifier } as? CLCircularRegion
+    }
+    var precise: Bool { manager.desiredAccuracy == kCLLocationAccuracyNearestTenMeters && manager.distanceFilter == kCLDistanceFilterNone }
+    var cheap: Bool { manager.desiredAccuracy == kCLLocationAccuracyHundredMeters && manager.distanceFilter == 50 }
+    func finish() { coordinator.stop(); TestClock.wall = nil }
+  }
+
+  static func becomeStationary(_ run: Run, from: Double = 0) {
+    for t in stride(from: from, through: from + 120, by: 30) { run.fix(t) }
+  }
+
+  static func testPresenceStationary() {
+    let run = Run()
+    becomeStationary(run)
+    let sent = run.uploads.last!
+    expect(run.presence(sent) == "stationary", "After 2 still minutes one sample says stationary")
+    let presence = run.body(sent)["presence"] as? [String: Any]
+    expect(presence?["ttl_s"] as? Int == StationaryLocationMonitor.ttlWithWakeRegion
+      && presence?["radius_m"] as? Int == 150, "Stationary with a geofence asks for a long validity")
+    expect(run.cheap, "Stationary in background: no GPS, only Wi-Fi/cell")
+    expect(run.wakeRegion?.radius == 150 && run.wakeRegion?.notifyOnExit == true, "A 150 m wake geofence is armed")
+    expect(run.manager.updating && run.manager.significant && run.manager.visits, "Wake services stay armed")
+    let count = run.uploads.count
+    for t in stride(from: 150.0, through: 600, by: 30) { run.fix(t, x: 20, accuracy: 60) }
+    expect(run.uploads.count == count, "Stationary: ordinary fixes are not uploaded")
+    run.at(781)
+    TestDispatchQueue.main.fireTimers()
+    let renewal = run.uploads.last!
+    expect(run.uploads.count == count + 1 && run.body(renewal)["presence_only"] as? Bool == true
+      && run.presence(renewal) == "stationary", "Every 10 min the presence is renewed without GPS")
+    expect(run.cheap, "Renewal never wakes GPS")
+    run.replyAll(accepted: false)
+    expect(run.precise && run.wakeRegion == nil, "A rejected renewal measures again (precise, no geofence)")
+    run.finish()
+  }
+
+  static func testPresenceLeaving() {
+    for exit in ["walk", "far", "geofence", "jitter"] {
+      let run = Run()
+      becomeStationary(run)
+      let count = run.uploads.count
+      switch exit {
+      case "walk":
+        run.fix(200, x: 30, accuracy: 8, speed: 1.6, reply: false)
+        expect(run.cheap, "Slow shuffling inside a bar does not leave")
+        run.fix(210, x: 45, accuracy: 8, speed: 2.4, reply: false)
+        expect(run.precise && run.wakeRegion == nil, "A reliable walking fix leaves stationary")
+        expect(run.uploads.count == count + 1 && run.presence(run.uploads.last!) == "moving", "Leaving uploads a moving fix")
+      case "far":
+        run.fix(200, x: 140, accuracy: 65, reply: false)
+        expect(run.precise && run.presence(run.uploads.last!) == "moving", "A Wi-Fi fix 140 m away leaves stationary")
+      case "geofence":
+        run.coordinator.locationManager(run.manager, didExitRegion: run.wakeRegion!)
+        TestDispatchQueue.main.drain()
+        expect(run.precise && run.wakeRegion == nil, "Geofence exit: precise again")
+        expect(run.body(run.uploads.last!)["presence_only"] as? Bool == true && run.presence(run.uploads.last!) == "moving",
+          "Geofence exit clears the server presence at once")
+      default:
+        // Indoor Wi-Fi jitter of 60 m with 40 m accuracy is not leaving.
+        for (i, t) in stride(from: 150.0, through: 900, by: 30).enumerated() { run.fix(t, x: i % 2 == 0 ? 0 : 60, accuracy: 40) }
+        expect(run.cheap && run.wakeRegion != nil, "Indoor jitter keeps the stationary presence")
+      }
+      run.finish()
+    }
+  }
+
+  static func testPresenceTransport() {
+    // Bus at 36 km/h with a 40 s stop: never stationary, keeps uploading.
+    let bus = Run()
+    var x = 0.0
+    for t in stride(from: 0.0, through: 600, by: 5) {
+      let stopped = t >= 200 && t < 240
+      if !stopped { x += 50 }
+      bus.fix(t, x: x, accuracy: 8, speed: stopped ? 0 : 10)
+    }
+    expect(bus.precise && bus.wakeRegion == nil, "A bus with a short stop never goes stationary")
+    expect(bus.uploads.filter { bus.presence($0) == "stationary" }.isEmpty, "No stationary presence on a moving bus")
+    expect(bus.uploads.count >= 20, "A moving bus keeps uploading (\(bus.uploads.count))")
+    bus.finish()
+    // Traffic jam: 3 min still, then 50 km/h again.
+    let jam = Run()
+    becomeStationary(jam)
+    expect(jam.cheap, "A long jam looks stationary")
+    jam.fix(200, x: 20, accuracy: 8, speed: 14, reply: false)
+    expect(jam.precise && jam.presence(jam.uploads.last!) == "moving", "Moving again leaves stationary at once")
+    jam.finish()
   }
 
   static func main() {
-    testStillHereWithoutGps()
-    testWakeRegion()
-    testStationaryAcquisition()
+    testPresenceStationary()
+    testPresenceLeaving()
+    testPresenceTransport()
     testDenialResumesAndRejectsOldCompletion()
     testPendingRetryCannotEscapePause()
     testResumeGates()

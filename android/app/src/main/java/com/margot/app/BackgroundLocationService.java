@@ -164,6 +164,11 @@ public final class BackgroundLocationService extends Service implements Location
             // No periodic GPS bursts while still: coarse fixes confirm presence (stillHereConfirmation).
             // Only when even those are missing (e.g. Wi-Fi off, cell-only), one bounded fallback burst.
             if (awake && acquisition.needsFallbackBurst(now, policy.stationarySendMs)) requestPrecisionBurst();
+            if (presence.isStationary() && !sending && !presencePending
+                && now - lastPresenceRenewAt >= (lowBattery() ? PRESENCE_RENEW_LOW_BATTERY_MS : PRESENCE_RENEW_MS)) {
+                lastPresenceRenewAt = now;
+                renewPresence();
+            }
             mainHandler.postDelayed(this, 30_000);
         }
     };
@@ -197,6 +202,13 @@ public final class BackgroundLocationService extends Service implements Location
     private boolean sending;
     private Location lastUsableLocation;
     private long lastGenuinePreciseAt;
+    // Presença "parado" (ver PresenceDetector / LocationPresence no servidor).
+    static final long PRESENCE_RENEW_MS = 10 * 60_000L, PRESENCE_RENEW_LOW_BATTERY_MS = 5 * 60_000L;
+    static final int LOW_BATTERY = 15;
+    private final PresenceDetector presence = new PresenceDetector();
+    private boolean presencePending, forceNextSend, sendingPresenceSample;
+    private long lastPresenceRenewAt;
+    private final Runnable presenceSampleRetry = () -> sendPresenceSample();
     private final Runnable retry = () -> {
         if (!destroyed && canRun(this) && lastUsableLocation != null && !sending) {
             sendLocation(new Location(lastUsableLocation));
@@ -300,7 +312,134 @@ public final class BackgroundLocationService extends Service implements Location
             policy.transportAlignment && policy.androidRequestMs==TransportPhasePolicy.BASE_INTERVAL_MS
                 && fusedRegistered && hasFineLocationPermission(this) && !acquisition.quiet);
         refreshAcquisition(wasQuiet != acquisition.quiet);
-        if (!sending) sendLocation(new Location(location));
+        int presenceEvent = presence.observe(fix(location));
+        if (presenceEvent == PresenceDetector.BECAME_STATIONARY) {
+            LocationPolicy.Fix anchor = presence.anchor();
+            PresenceGeofence.arm(this, anchor.latitude, anchor.longitude);
+            lastPresenceRenewAt = SystemClock.elapsedRealtime();
+            recordEvent(this, "presence_stationary");
+            presencePending = true;
+            sendPresenceSample();
+            return;
+        }
+        if (presenceEvent == PresenceDetector.BECAME_MOVING) {
+            leaveStationary("presence_moving_fix");
+            forceNextSend = true;
+        }
+        // Stationary: the server keeps the presence; ordinary fixes are not uploaded (renewals are).
+        if (!sending && !presence.isStationary()) sendLocation(new Location(location));
+    }
+
+    /** One upload with presence "stationary": the anchor coordinates with the current time. */
+    private void sendPresenceSample() {
+        mainHandler.removeCallbacks(presenceSampleRetry);
+        LocationPolicy.Fix anchor = presence.anchor();
+        if (!presencePending || destroyed || !running || anchor == null || !presence.isStationary()) {
+            presencePending = false;
+            return;
+        }
+        if (sending) return; // finishSend retries.
+        Location sample = new Location("margot-presence");
+        sample.setLatitude(anchor.latitude);
+        sample.setLongitude(anchor.longitude);
+        sample.setAccuracy((float) anchor.accuracy);
+        sample.setSpeed(0f);
+        sample.setTime(System.currentTimeMillis());
+        sample.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+        if (!policy.shouldSend(fix(sample), System.currentTimeMillis(), SystemClock.elapsedRealtime(), true)) {
+            mainHandler.postDelayed(presenceSampleRetry, 6_000);
+            return;
+        }
+        forceNextSend = true;
+        sendLocation(sample);
+        if (!sending) mainHandler.postDelayed(presenceSampleRetry, 6_000);
+    }
+
+    private void leaveStationary(String reason) {
+        boolean was = presence.forceMoving();
+        presencePending = false;
+        mainHandler.removeCallbacks(presenceSampleRetry);
+        PresenceGeofence.disarm(this);
+        if (!was) return;
+        recordEvent(this, reason);
+        long now = SystemClock.elapsedRealtime();
+        acquisition.motion(now);
+        policy.motionDetected();
+        refreshAcquisition(true);
+    }
+
+    private JSONObject presencePayload() throws JSONException {
+        JSONObject value = new JSONObject();
+        if (!presence.isStationary()) return value.put("mode", "moving");
+        // The server shortens/drops the stationary validity for a phone about to die.
+        return value.put("mode", "stationary").put("radius_m", (int) PresenceGeofence.RADIUS_METRES)
+            .put("ttl_s", PresenceGeofence.ttlSeconds(PresenceGeofence.possible(this)))
+            .put("battery", batteryLevel()).put("charging", charging());
+    }
+
+    private int batteryLevel() {
+        android.os.BatteryManager battery = (android.os.BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+        int level = battery == null ? -1 : battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        return level >= 0 && level <= 100 ? level : -1;
+    }
+
+    private boolean charging() {
+        android.os.BatteryManager battery = (android.os.BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+        return battery != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && battery.isCharging();
+    }
+
+    private boolean lowBattery() {
+        int level = batteryLevel();
+        return level >= 0 && level <= LOW_BATTERY && !charging();
+    }
+
+    /** Renew the stationary presence without GPS while the service is alive. */
+    private void renewPresence() {
+        String token = readToken(this);
+        if (!isValidToken(token) || !canRun(this)) return;
+        JSONObject body = new JSONObject();
+        try {
+            body.put("presence_only", true).put("presence", presencePayload()).put("active", true)
+                .put("visible", true).put("app_state", isAppInBackground(this) ? "background" : "foreground");
+        } catch (JSONException exception) { return; }
+        final int requestGeneration = generation;
+        NETWORK.execute(() -> {
+            LocationUploadResult response = post(token, body);
+            mainHandler.post(() -> {
+                if (destroyed || requestGeneration != generation) return;
+                if (response.authorizationExpired) { expireAuthorization(this, token); stopSelf(); return; }
+                // Not renewed (e.g. a newer fix elsewhere): measure again and re-detect.
+                if (response.status >= 200 && response.status <= 299 && !response.accepted && !response.retryable) {
+                    leaveStationary("presence_renew_rejected");
+                }
+            });
+        });
+    }
+
+    /** Geofence exit while the service runs. @return false when there is no running service. */
+    static boolean onGeofenceExit() {
+        BackgroundLocationService service = instance;
+        if (service == null || !running || service.destroyed) return false;
+        service.mainHandler.post(() -> {
+            if (service.destroyed) return;
+            service.leaveStationary("geofence_exit");
+            service.forceNextSend = true;
+            Context app = service.getApplicationContext();
+            NETWORK.execute(() -> sendPresenceMoving(app));
+        });
+        return true;
+    }
+
+    /** Clears the server's "stationary" presence (blocking: call off the main thread). */
+    static void sendPresenceMoving(Context context) {
+        String token = readToken(context);
+        if (!isValidToken(token)) return;
+        JSONObject body = new JSONObject();
+        try {
+            body.put("presence_only", true).put("presence", new JSONObject().put("mode", "moving"))
+                .put("active", true).put("visible", true).put("app_state", "background");
+        } catch (JSONException exception) { return; }
+        post(token, body);
     }
 
     /*
@@ -660,6 +799,7 @@ public final class BackgroundLocationService extends Service implements Location
         result.put("transport_phase_adjustments",service.transportPhase.adjustments);
         result.put("transport_phase_misses",service.transportPhase.misses);
         result.put("transport_aligned_captures",service.transportPhase.alignedCaptures);
+        result.put("presence_stationary",service.presence.isStationary());
         return result;
     }
 
@@ -938,13 +1078,18 @@ public final class BackgroundLocationService extends Service implements Location
 
     private void sendLocation(Location location) {
         String token = readToken(this);
+        // While stationary only the presence sample goes out (forceNextSend); renewals do the rest.
+        if (presence.isStationary() && !forceNextSend) return;
+        boolean force = transportPhase.forceUpload() || forceNextSend;
 
         if (destroyed || sending || !ownsCurrentSession() || !canRun(this) || !usable(location)
             || location.getElapsedRealtimeNanos() < ownerSelectedAtNanos
             || !transportPhase.permitsUpload(fix(location),policy.lastSent)
-            || !policy.shouldSend(fix(location),System.currentTimeMillis(),SystemClock.elapsedRealtime(),transportPhase.forceUpload())) {
+            || !policy.shouldSend(fix(location),System.currentTimeMillis(),SystemClock.elapsedRealtime(),force)) {
             return;
         }
+        forceNextSend = false;
+        sendingPresenceSample = presence.isStationary();
 
         JSONObject body = new JSONObject();
 
@@ -963,6 +1108,7 @@ public final class BackgroundLocationService extends Service implements Location
 
             body.put("timestamp", location.getTime());
             body.put("location_policy_version", 1);
+            body.put("presence", presencePayload());
         } catch (JSONException exception) {
             return;
         }
@@ -1012,6 +1158,9 @@ public final class BackgroundLocationService extends Service implements Location
         }
 
         boolean success = response.accepted;
+        if (sendingPresenceSample && success) presencePending = false;
+        sendingPresenceSample = false;
+        if (presencePending) sendPresenceSample();
         if (!success && !response.retryable) policy.declined(SystemClock.elapsedRealtime());
         else policy.completed(fix(sentLocation),SystemClock.elapsedRealtime(),success);
         if (success && transportPhase.acknowledged(fix(sentLocation))) refreshAcquisition(false);
@@ -1037,6 +1186,10 @@ public final class BackgroundLocationService extends Service implements Location
         // A temporary provider/OS failure must not erase the member's choice.
         // Explicit stop, invisibility, logout and revoked tokens still clear it.
         recordEvent(this, stopReason(this));
+        // A killed or temporarily failing service keeps the geofence; a real stop removes it.
+        if (!isStartRequested(this) || !hasTrackingConsent(this)) PresenceGeofence.disarm(this);
+        presencePending = false;
+        mainHandler.removeCallbacks(presenceSampleRetry);
         running = false;
         generation++;
         sending = false;

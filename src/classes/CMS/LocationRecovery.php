@@ -89,7 +89,8 @@ final class LocationRecovery {
             INNER JOIN localizacao_membro lm ON lm.membro_id = d.membro_id
             WHERE d.device_key = :key AND d.enabled = 1 AND d.expires_at > :now
               AND lm.localizacao_ativa = 1 AND lm.latitude IS NOT NULL AND lm.longitude IS NOT NULL
-              AND lm.capturada_em < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL " . self::intervalSql() . " SECOND)
+              AND lm.capturada_em < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL " . self::intervalSql() . " SECOND)"
+              . LocationPresence::recentlyConfirmedSql($this->db, 'd.membro_id') . "
               AND EXISTS (SELECT 1 FROM token t WHERE t.token = d.token_hash
                 AND t.membro_id = d.membro_id AND t.proposito = 'background_location'
                 AND t.validade > UTC_TIMESTAMP())");
@@ -141,7 +142,8 @@ final class LocationRecovery {
             INNER JOIN localizacao_membro lm ON lm.membro_id = d.membro_id
             WHERE d.enabled = 1 AND d.expires_at > :now AND (d.next_at <= :due OR lm.capturada_em > d.last_capture)
               AND lm.localizacao_ativa = 1 AND lm.capturada_em < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL '
-            . self::intervalSql() . ' SECOND)' . $filter . ' ORDER BY d.next_at, d.device_key LIMIT 100');
+            . self::intervalSql() . ' SECOND)' . LocationPresence::recentlyConfirmedSql($this->db, 'd.membro_id')
+            . $filter . ' ORDER BY d.next_at, d.device_key LIMIT 100');
         $statement->execute($parameters);
         foreach ($statement->fetchAll(PDO::FETCH_COLUMN) as $key) {
             $request = $this->claim((string) $key);
@@ -274,6 +276,14 @@ final class LocationRecovery {
                 $statement->execute(['captured' => LocationSample::capturedAt($payload), 'key' => $device['device_key']]);
             }
             $this->db->commit();
+            if ($accepted && isset($payload['latitude'], $payload['longitude'])) {
+                try {
+                    // App encerrada e parada: a resposta renova (ou apaga) a presença "parado".
+                    (new LocationPresence($this->db))->confirmProbe($member, (float) $payload['latitude'], (float) $payload['longitude']);
+                } catch (\Throwable $presenceError) {
+                    error_log('[location-recovery-presence] ' . get_class($presenceError));
+                }
+            }
             return $accepted;
         } catch (\Throwable $error) {
             if ($this->db->inTransaction()) $this->db->rollBack();

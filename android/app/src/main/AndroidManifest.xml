@@ -90,6 +90,10 @@
         />
 
         <receiver
+            android:name=".PresenceGeofenceReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".LocationResumeReceiver"
             android:enabled="true"
             android:exported="false">

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\CMS\Realtime;
 
 use App\CMS\ProximityConfig;
+use App\CMS\LocationPresence;
 use App\CMS\ProximityRollout;
 use App\CMS\Location;
 use App\CMS\LocationSample;
@@ -424,9 +425,18 @@ trait Discovery {
         // Inclui observadores invisíveis e estados desativados das ligações abertas.
         // A BD é a autoridade; flags antigas de um socket não ocultam outra instalação.
         $connectedFilter = $connected ? ' OR lm.membro_id IN (' . implode(',', $connected) . ')' : '';
+        // Presença "parado" (LocationPresence): quem está parado continua válido sem novas posições.
+        $presence = LocationPresence::available($this->getDatabase()) && ProximityRollout::presenceMode() !== 'off';
+        $presenceColumns = $presence
+            ? 'lp.latitude AS p_lat, lp.longitude AS p_lon, lp.raio_m AS p_radius, UNIX_TIMESTAMP(lp.valida_ate) AS p_valid,'
+            : '';
+        $presenceJoin = $presence
+            ? ' LEFT JOIN localizacao_presenca lp ON lp.membro_id COLLATE utf8mb4_unicode_ci = lm.membro_id COLLATE utf8mb4_unicode_ci'
+            : '';
+        $presenceFresh = $presence ? ' OR lp.valida_ate > UTC_TIMESTAMP()' : '';
         $statement = $this->getDatabase()->prepare(
             "SELECT lm.membro_id, lm.latitude, lm.longitude, lm.precisao_m,
-                lm.localizacao_ativa, lm.visivel, lm.estado_versao,
+                lm.localizacao_ativa, lm.visivel, lm.estado_versao, {$presenceColumns}
                 UNIX_TIMESTAMP(lm.atualizada_em) AS atualizada_em_epoch,
                 m.nascimento, CONCAT(m.primeiro_nome, ' ', m.ultimo_nome) AS nome,
                 COALESCE((SELECT fp.nome_arquivo FROM fotos_perfil fp
@@ -434,9 +444,9 @@ trait Discovery {
                       AND (fp.status = 'completo' OR fp.status IS NULL)
                     ORDER BY fp.ordem IS NULL, fp.ordem, fp.id LIMIT 1), 'default.webp') AS foto_perfil
              FROM localizacao_membro lm
-             INNER JOIN membros m ON m.id COLLATE utf8mb4_unicode_ci = lm.membro_id COLLATE utf8mb4_unicode_ci
-             WHERE (lm.localizacao_ativa = 1 AND lm.atualizada_em >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL "
-                . self::LOCALIZACAO_MAXIMA_IDADE_SEGUNDOS . " SECOND))" . $connectedFilter
+             INNER JOIN membros m ON m.id COLLATE utf8mb4_unicode_ci = lm.membro_id COLLATE utf8mb4_unicode_ci{$presenceJoin}
+             WHERE (lm.localizacao_ativa = 1 AND (lm.atualizada_em >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL "
+                . self::LOCALIZACAO_MAXIMA_IDADE_SEGUNDOS . " SECOND){$presenceFresh}))" . $connectedFilter
         );
         $statement->execute($parameters);
         $visiveisAgora = [];
@@ -460,9 +470,10 @@ trait Discovery {
             $longitude = filter_var($row['longitude'], FILTER_VALIDATE_FLOAT);
             $captured = (float) ($row['atualizada_em_epoch'] ?? 0);
             $ageGroup = $this->obterFaixaEtaria((string) $row['nascimento']);
+            $validity = LocationPresence::effectiveValidity($row, $captured, self::LOCALIZACAO_MAXIMA_IDADE_SEGUNDOS, (float) $agora);
             if (!$active || $latitude === false || $longitude === false || abs($latitude) > 90
                 || abs($longitude) > 180 || $captured <= 0
-                || $agora - $captured > self::LOCALIZACAO_MAXIMA_IDADE_SEGUNDOS || $ageGroup === null) {
+                || $agora > $validity['valid_until'] || $ageGroup === null) {
                 unset($this->localizacoes[$memberId], $this->pessoas[$memberId]);
                 $this->clearProximityHistory($memberId);
                 continue;
@@ -474,6 +485,11 @@ trait Discovery {
                     'accuracy' => max(0.0, min(10000.0, (float) ($row['precisao_m'] ?? 0))),
                     'updated_at' => $captured, 'source' => 'background', 'revision' => (int)$row['estado_versao']
                 ];
+            }
+            if (($this->localizacoes[$memberId]['source'] ?? '') === 'background'
+                && (float) $this->localizacoes[$memberId]['updated_at'] === $captured) {
+                $this->localizacoes[$memberId]['valid_until'] = $validity['valid_until'];
+                $this->localizacoes[$memberId]['stationary'] = $validity['stationary'];
             }
             $this->locationTimeline()->observe($memberId, $this->localizacoes[$memberId]);
             $this->faixaEtariaPorMembro[$memberId] = $ageGroup;
@@ -542,6 +558,7 @@ trait Discovery {
         if ($localizacao === null) {
             return false;
         }
+        if (isset($localizacao['valid_until'])) return $agora <= (float) $localizacao['valid_until'];
         return $agora - (int) ($localizacao['updated_at'] ?? 0) <= self::LOCALIZACAO_MAXIMA_IDADE_SEGUNDOS;
     }
 

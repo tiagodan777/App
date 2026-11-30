@@ -96,7 +96,9 @@ final class TemporalProximity {
         $this->observe($a, $first);
         $this->observe($b, $second);
         $key = $v2 ? 'moving_v2' : 'moving';
-        $moving = ($this->tracks[$a][$key] ?? false) || ($this->tracks[$b][$key] ?? false);
+        // A confirmed "parado" presence (LocationPresence) is not moving, however old the fix is.
+        $moving = (empty($first['stationary']) && ($this->tracks[$a][$key] ?? false))
+            || (empty($second['stationary']) && ($this->tracks[$b][$key] ?? false));
         if (!$moving) return self::metres($first, $second);
         $strict = $this->movingDistance($a, $b, $first, $second, $now);
         if ($strict !== null || !$v2) return $strict;
