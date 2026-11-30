@@ -433,6 +433,7 @@ public final class BackgroundLocationService extends Service implements Location
             mainHandler.post(() -> {
                 if (destroyed || requestGeneration != generation) return;
                 if (response.authorizationExpired) { expireAuthorization(this, token); stopSelf(); return; }
+                android.util.Log.i("MargotLocation", "LOCATION_PRESENCE renew " + (response.accepted ? "ok" : "not accepted"));
                 // Not renewed (e.g. a newer fix elsewhere): measure again and re-detect.
                 if (response.status >= 200 && response.status <= 299 && !response.accepted && !response.retryable) {
                     leaveStationary("presence_renew_rejected");
@@ -1354,6 +1355,8 @@ public final class BackgroundLocationService extends Service implements Location
 
     /** Last lifecycle event (why the service stopped or how it was revived), for device diagnostics. */
     static void recordEvent(Context context, String event) {
+        // Visible with: adb logcat -s MargotLocation (same steps as LOCATION_PRESENCE on iOS).
+        android.util.Log.i("MargotLocation", "LOCATION_PRESENCE " + event);
         preferences(context).edit().putString(LAST_EVENT, event)
             .putLong(LAST_EVENT_AT, System.currentTimeMillis()).apply();
     }
