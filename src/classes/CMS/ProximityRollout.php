@@ -26,6 +26,24 @@ final class ProximityRollout {
         return in_array($first, $testers, true) || in_array($second, $testers, true);
     }
 
+    /** Presença "parado" (LocationPresence): por membro, não por par. */
+    public static function presenceMode(): string {
+        $env = strtolower(trim((string) (getenv('MARGOT_PRESENCE') ?: '')));
+        $mode = $env !== '' ? $env : strtolower((string) (self::settings()['presence'] ?? 'off'));
+        return in_array($mode, ['off', 'testers', 'all'], true) ? $mode : 'off';
+    }
+
+    public static function presenceEnabledFor(string $member): bool {
+        $mode = self::presenceMode();
+        if ($mode === 'all') return true;
+        return $mode === 'testers' && in_array($member, self::settings()['testers'] ?? [], true);
+    }
+
+    public static function presenceMaxTtl(): int {
+        $ttl = (int) (self::settings()['presence_max_ttl'] ?? 3600);
+        return max(LocationPresence::MIN_TTL, min(4 * 3600, $ttl));
+    }
+
     private static function settings(): array {
         if (self::$settings === null) {
             $file = dirname(__DIR__, 3) . '/config/proximity.php';

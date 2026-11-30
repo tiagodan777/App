@@ -7,9 +7,17 @@ declare(strict_types=1);
  * Sem deploy, a variável de ambiente MARGOT_PROXIMITY_V2 do serviço WebSocket
  * tem prioridade sobre este valor (ex.: MARGOT_PROXIMITY_V2=off para desligar).
  * Com 'testers', um par usa a v2 se pelo menos um dos dois for tester.
+ *
+ * 'presence' (builds novas): quem está parado continua visível sem GPS enquanto o telemóvel
+ * confirmar (até 'presence_max_ttl' segundos desde a última confirmação). 'off' | 'testers' | 'all'.
+ * Variável de ambiente MARGOT_PRESENCE tem prioridade (ex.: MARGOT_PRESENCE=off).
  */
 return [
     'v2' => 'testers',
+    'presence' => 'testers',
+    // Sem confirmação (app viva de 10 em 10 min, ou resposta à notificação silenciosa do
+    // iPhone, pedida ao fim de 20 min), a pessoa deixa de aparecer ao fim de 45 min.
+    'presence_max_ttl' => 2700,
     'testers' => [
         'bcad0cb1-9cec-11f1-9863-42010a840002',
         '2eca97ae-a46c-11f1-9863-42010a840002',

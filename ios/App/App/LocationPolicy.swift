@@ -131,163 +131,225 @@ final class LocationPolicy {
   }
 }
 
+/// Parado vs. em movimento, igual em iOS, Android (PresenceDetector.java) e na simulação PHP.
+/// Parado: pelo menos 120 s de posições (≥3) todas dentro de 30–80 m da melhor delas.
+/// Sai de parado: uma posição fiável a andar (≤25 m e ≥2 m/s) ou longe da âncora.
+struct PresenceDetector {
+  static let stillForMs: Double = 120_000
+  static let windowMs: Double = 180_000
+  private(set) var stationary = false
+  private(set) var anchor: LocationPolicy.Fix?
+  private var samples: [LocationPolicy.Fix] = []
+
+  enum Event { case becameStationary(LocationPolicy.Fix), becameMoving }
+
+  static func stillRadius(_ a: LocationPolicy.Fix, _ b: LocationPolicy.Fix) -> Double {
+    max(30, min(80, a.accuracy + b.accuracy))
+  }
+  static func exitDistance(_ anchor: LocationPolicy.Fix, _ fix: LocationPolicy.Fix) -> Double {
+    max(60, min(150, anchor.accuracy + fix.accuracy + 30))
+  }
+
+  mutating func reset() { stationary = false; anchor = nil; samples = [] }
+
+  mutating func forceMoving() -> Bool {
+    let was = stationary
+    reset()
+    return was
+  }
+
+  mutating func observe(_ fix: LocationPolicy.Fix) -> Event? {
+    guard fix.accuracy.isFinite, fix.accuracy > 0, fix.accuracy <= LocationPolicy.maxAccuracy,
+      fix.latitude.isFinite, fix.longitude.isFinite else { return nil }
+    let walking = fix.accuracy <= 25 && fix.speed.isFinite && fix.speed >= 2
+    if stationary, let anchor {
+      guard fix.capturedAt > anchor.capturedAt else { return nil }
+      if walking || LocationPolicy.distance(anchor, fix) > Self.exitDistance(anchor, fix) {
+        reset()
+        samples = [fix]
+        return .becameMoving
+      }
+      return nil
+    }
+    if let last = samples.last, fix.capturedAt <= last.capturedAt { return nil }
+    if walking || (fix.accuracy <= 25 && fix.speed.isFinite && fix.speed >= 1) { samples = [fix]; return nil }
+    samples.append(fix)
+    samples.removeAll { fix.capturedAt - $0.capturedAt > Self.windowMs }
+    // Drop the oldest readings until every reading fits around the best one.
+    while samples.count > 1 {
+      let best = samples.min { $0.accuracy < $1.accuracy }!
+      if samples.allSatisfy({ LocationPolicy.distance(best, $0) <= Self.stillRadius(best, $0) }) { break }
+      samples.removeFirst()
+    }
+    guard samples.count >= 3, let first = samples.first,
+      fix.capturedAt - first.capturedAt >= Self.stillForMs else { return nil }
+    let best = samples.min { $0.accuracy < $1.accuracy }!
+    stationary = true
+    anchor = best
+    samples = []
+    return .becameStationary(best)
+  }
+}
+
 #if canImport(CoreLocation)
 import CoreLocation
 import OSLog
-/// Both native location owners use the same acquisition settings. Core Location schedules
-/// delivery; the timer is a best-effort freshness check while the process can run.
+#if canImport(UIKit)
+import UIKit
+#endif
+/// Shared by the plugin and the relaunch coordinator (each with its own CLLocationManager).
 ///
-/// At rest the phone runs at 100 m accuracy with a 30 m distance gate, so a still phone gets no
-/// new fixes. Every stationary interval without a fresh fix, it asks iOS whether the member is
-/// still inside the ~100 m wake circle (Wi-Fi/cell, no GPS). Inside ⇒ "still here": a copy of the
-/// last good fix with the current time. Outside, no answer, or no precise check for 15 min ⇒ a
-/// precise check bounded to 15 s. Moving more than 30 m still wakes standard updates and resets.
+/// Moving: precise standard updates (the owner uploads as before).
+/// Stationary (confirmed by PresenceDetector): the owner uploads ONE sample with
+/// presence.mode = "stationary"; the server keeps the member visible for up to ttl_s without new
+/// fixes. Here we arm a ~150 m system geofence (relaunches the app when the member leaves, even
+/// if it was closed), keep only cheap Wi-Fi/cell updates (100 m, 50 m filter) and renew the
+/// presence every 10 min while the process is alive, without GPS.
+/// Leaving (geofence exit, a far fix, a walking fix, foreground) ⇒ moving again, precise.
 final class StationaryLocationMonitor {
-  static let preciseCheckEveryMs: Double = 15 * 60_000
-  static let stillHereMaxFixAgeMs: Double = 30 * 60_000
-  static let regionStateTimeout: TimeInterval = 10
-  private static let log = Logger(subsystem: "com.margot.app", category: "LocationRest")
+  static let renewEvery: TimeInterval = 10 * 60
+  static let renewEveryLowBattery: TimeInterval = 5 * 60
+  static let lowBattery = 15
+  static let regionRadius: CLLocationDistance = 150
+  static let ttlWithWakeRegion = 7200
+  static let ttlWithoutWakeRegion = 900
+  private static let log = Logger(subsystem: "com.margot.app", category: "LocationPresence")
   private let manager: CLLocationManager
-  private var anchor: LocationPolicy.Fix?
+  private var detector = PresenceDetector()
   private var timer: DispatchWorkItem?
-  private var checkingSince: Double?
-  private var latestGoodCapture: Double?
-  private var latestGood: LocationPolicy.Fix?
-  private var lastPreciseCheck: Double?
-  private var awaitingRegionState = false
-  private var interval: TimeInterval = 180
-  /// Set by the owner: uploads a "still here" location through its normal send path.
-  var onStillHere: ((CLLocation) -> Void)?
-  private(set) var stillHereSent = 0, preciseChecks = 0
-  var isResting: Bool { anchor != nil }
+  private var regionArmed = false
+  /// Upload one sample carrying the stationary presence (anchor coordinates, newest capture time).
+  var onStationary: ((CLLocation) -> Void)?
+  /// Upload the current position with presence "moving" (nil: ask the owner for a fresh fix).
+  var onMoving: ((CLLocation?) -> Void)?
+  /// Renew the stationary presence without a new fix (presence_only).
+  var onRenew: (([String: Any]) -> Void)?
+  private(set) var renewals = 0, transitions = 0
+  /// Battery percentage (-1 unknown) and charging. The server shortens or drops the stationary
+  /// validity when the phone is about to die (no "ghost" for hours after it switches off).
+  var battery: () -> (level: Int, charging: Bool) = StationaryLocationMonitor.systemBattery
+  var isResting: Bool { detector.stationary }
+
+  static func systemBattery() -> (level: Int, charging: Bool) {
+    #if canImport(UIKit) && os(iOS)
+    let device = UIDevice.current
+    device.isBatteryMonitoringEnabled = true
+    let level = device.batteryLevel < 0 ? -1 : Int((device.batteryLevel * 100).rounded())
+    return (level, device.batteryState == .charging || device.batteryState == .full)
+    #else
+    return (-1, false)
+    #endif
+  }
 
   init(manager: CLLocationManager) { self.manager = manager }
   deinit { timer?.cancel() }
 
+  var presencePayload: [String: Any] {
+    guard detector.stationary else { return ["mode": "moving"] }
+    let power = battery()
+    return ["mode": "stationary", "radius_m": Int(Self.regionRadius),
+            "ttl_s": regionArmed ? Self.ttlWithWakeRegion : Self.ttlWithoutWakeRegion,
+            "battery": power.level, "charging": power.charging]
+  }
+
+  /// Foreground, permission changes, stop: precise again, no geofence, no renewals.
   func reset() {
     timer?.cancel()
     timer = nil
-    anchor = nil
-    checkingSince = nil
-    latestGoodCapture = nil
-    latestGood = nil
-    lastPreciseCheck = nil
-    awaitingRegionState = false
-    manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
-    manager.distanceFilter = kCLDistanceFilterNone
+    detector.reset()
+    disarmRegion()
+    precise()
   }
 
-  func observe(_ fix: LocationPolicy.Fix, accepted: Bool, policy: LocationPolicy,
-               background: Bool, now: Double) {
-    guard background else {
-      if isResting { reset(); policy.resetRestEvidence() }
-      return
-    }
-    guard now - fix.capturedAt <= 15_000, now - fix.capturedAt >= -5000,
-          fix.accuracy.isFinite, fix.accuracy > 0,
-          abs(fix.latitude) <= 90, abs(fix.longitude) <= 180 else { return }
-    if let anchor {
-      guard fix.capturedAt > anchor.capturedAt else { return }
-      // Even a coarse fix can wake acquisition. Only accepted samples go to the server.
-      if (fix.accuracy <= 100 && fix.speed >= 0.8)
-          || LocationPolicy.distance(anchor, fix) > max(25, anchor.accuracy + fix.accuracy) {
-        reset()
-        policy.resetRestEvidence()
-        return
-      }
-      guard accepted, fix.accuracy <= 100 else { return }
-      latestGoodCapture = fix.capturedAt
-      latestGood = fix
-      if let checkingSince, fix.capturedAt >= checkingSince {
-        reduceAccuracy(interval: policy.stationarySendMs / 1000)
-      }
-    } else if accepted && policy.sustainedRest {
-      anchor = fix
-      latestGoodCapture = fix.capturedAt
-      latestGood = fix
-      lastPreciseCheck = now // Rest starts after precise readings.
-      reduceAccuracy(interval: policy.stationarySendMs / 1000)
+  func observe(_ fix: LocationPolicy.Fix, location: CLLocation, background: Bool) {
+    guard let event = detector.observe(fix) else { return }
+    switch event {
+    case .becameStationary(let anchor):
+      transitions += 1
+      Self.log.notice("LOCATION_PRESENCE stationary (accuracy \(Int(anchor.accuracy), privacy: .public) m)")
+      armRegion(around: anchor)
+      if background { cheap() }
+      scheduleRenewal()
+      let sample = CLLocation(
+        coordinate: CLLocationCoordinate2D(latitude: anchor.latitude, longitude: anchor.longitude),
+        altitude: 0, horizontalAccuracy: anchor.accuracy, verticalAccuracy: -1, course: -1, speed: 0,
+        timestamp: max(location.timestamp, Date(timeIntervalSince1970: anchor.capturedAt / 1000)))
+      onStationary?(sample)
+    case .becameMoving:
+      leaveStationary(reason: "far or walking fix")
+      onMoving?(location)
     }
   }
 
-  /// Owners forward locationManager(_:didDetermineState:for:) here.
-  func regionStateDetermined(_ state: CLRegionState, for region: CLRegion) {
-    guard awaitingRegionState, region.identifier == LocationPolicy.wakeRegionIdentifier, isResting else { return }
-    awaitingRegionState = false
-    let now = LocationPolicy.wallNow
-    guard state == .inside, let good = latestGood, now - good.capturedAt <= Self.stillHereMaxFixAgeMs else {
-      startPreciseCheck(now: now)
-      return
-    }
-    let copy = CLLocation(
-      coordinate: CLLocationCoordinate2D(latitude: good.latitude, longitude: good.longitude),
-      altitude: 0, horizontalAccuracy: good.accuracy, verticalAccuracy: -1, course: -1, speed: 0,
-      timestamp: Date(timeIntervalSince1970: now / 1000))
-    stillHereSent += 1
-    Self.log.notice("LOCATION_REST still-here #\(self.stillHereSent, privacy: .public) without GPS")
-    reduceAccuracy(interval: interval)
-    onStillHere?(copy)
+  /// The member left the ~150 m circle (also delivered after iOS relaunches a closed app).
+  func regionExited() {
+    guard detector.stationary || regionArmed else { return }
+    leaveStationary(reason: "geofence exit")
+    onMoving?(nil)
   }
 
-  private func reduceAccuracy(interval: TimeInterval) {
-    self.interval = interval
-    checkingSince = nil
-    awaitingRegionState = false
-    manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-    manager.distanceFilter = 30
-    schedule(after: interval) { [weak self] in
-      guard let self, self.isResting else { return }
-      let now = LocationPolicy.wallNow
-      if let capture = self.latestGoodCapture, now - capture <= 30_000 {
-        self.reduceAccuracy(interval: interval)
-        return
-      }
-      if self.askWhetherStillInside(now: now) { return }
-      self.startPreciseCheck(now: now)
-    }
+  /// The server no longer has this presence (e.g. a newer fix elsewhere): measure again.
+  func renewalRejected() {
+    guard detector.stationary else { return }
+    leaveStationary(reason: "renewal rejected")
+    onMoving?(nil)
   }
 
-  /// Cheap path: iOS already tracks the wake circle with Wi-Fi/cell.
-  private func askWhetherStillInside(now: Double) -> Bool {
-    guard onStillHere != nil, let good = latestGood,
-      now - good.capturedAt <= Self.stillHereMaxFixAgeMs,
-      let lastPreciseCheck, now - lastPreciseCheck < Self.preciseCheckEveryMs,
-      let region = manager.monitoredRegions.first(where: {
-        $0.identifier == LocationPolicy.wakeRegionIdentifier }) as? CLCircularRegion,
-      CLLocation(latitude: region.center.latitude, longitude: region.center.longitude)
-        .distance(from: CLLocation(latitude: good.latitude, longitude: good.longitude)) <= region.radius
-    else { return false }
-    awaitingRegionState = true
-    // Timeout first: an answer re-arms the timer and cancels it.
-    schedule(after: Self.regionStateTimeout) { [weak self] in
-      guard let self, self.awaitingRegionState else { return }
-      self.awaitingRegionState = false
-      self.startPreciseCheck(now: LocationPolicy.wallNow)
-    }
-    manager.requestState(for: region)
-    return true
-  }
-
-  // No fresh fix and no cheap confirmation: iOS delivers nothing new to a still phone at 100 m
-  // accuracy, so ask briefly for a precise fix (bounded to 15 s); otherwise the presence expires.
-  private func startPreciseCheck(now: Double) {
-    checkingSince = now
-    lastPreciseCheck = now
-    preciseChecks += 1
-    Self.log.notice("LOCATION_REST precise check #\(self.preciseChecks, privacy: .public)")
-    manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
-    manager.distanceFilter = kCLDistanceFilterNone
-    schedule(after: 15) { [weak self] in
-      guard let self else { return }
-      self.reduceAccuracy(interval: self.interval)
-    }
-  }
-
-  private func schedule(after delay: TimeInterval, _ action: @escaping () -> Void) {
+  private func leaveStationary(reason: String) {
+    transitions += 1
+    Self.log.notice("LOCATION_PRESENCE moving (\(reason, privacy: .public))")
     timer?.cancel()
-    let work = DispatchWorkItem(block: action)
+    timer = nil
+    _ = detector.forceMoving()
+    disarmRegion()
+    precise()
+  }
+
+  private func scheduleRenewal() {
+    timer?.cancel()
+    let work = DispatchWorkItem { [weak self] in
+      guard let self, self.detector.stationary else { return }
+      self.renewals += 1
+      Self.log.notice("LOCATION_PRESENCE renew #\(self.renewals, privacy: .public)")
+      self.onRenew?(self.presencePayload)
+      self.scheduleRenewal()
+    }
     timer = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    let power = battery()
+    let low = power.level >= 0 && power.level <= Self.lowBattery && !power.charging
+    DispatchQueue.main.asyncAfter(deadline: .now() + (low ? Self.renewEveryLowBattery : Self.renewEvery), execute: work)
+  }
+
+  private func precise() {
+    manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+    manager.distanceFilter = kCLDistanceFilterNone
+  }
+
+  // Wi-Fi/cell only: keeps the process alive cheaply and still notices a ~100 m move.
+  private func cheap() {
+    manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    manager.distanceFilter = 50
+  }
+
+  private func armRegion(around anchor: LocationPolicy.Fix) {
+    regionArmed = false
+    guard manager.authorizationStatus == .authorizedAlways,
+      CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self) else { return }
+    let region = CLCircularRegion(
+      center: CLLocationCoordinate2D(latitude: anchor.latitude, longitude: anchor.longitude),
+      radius: min(Self.regionRadius, manager.maximumRegionMonitoringDistance),
+      identifier: LocationPolicy.wakeRegionIdentifier)
+    region.notifyOnEntry = false
+    region.notifyOnExit = true
+    manager.startMonitoring(for: region) // Same identifier replaces any previous circle.
+    regionArmed = true
+  }
+
+  private func disarmRegion() {
+    regionArmed = false
+    for region in manager.monitoredRegions where region.identifier == LocationPolicy.wakeRegionIdentifier {
+      manager.stopMonitoring(for: region)
+    }
   }
 }
 

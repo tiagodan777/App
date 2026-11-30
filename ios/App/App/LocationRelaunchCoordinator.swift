@@ -24,9 +24,13 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
   private let policy = LocationPolicy()
   private lazy var stationaryMonitor: StationaryLocationMonitor = {
     let monitor = StationaryLocationMonitor(manager: manager)
-    monitor.onStillHere = { [weak self] location in self?.considerSending(location, force: false) }
+    monitor.onStationary = { [weak self] sample in self?.sendPresenceSample(sample) }
+    monitor.onMoving = { [weak self] location in self?.presenceBecameMoving(location) }
+    monitor.onRenew = { [weak self] presence in self?.sendPresenceOnly(presence) }
     return monitor
   }()
+  private var presenceSample: CLLocation?
+  private var presenceRetry: DispatchWorkItem?
   private let retryDelays: [TimeInterval] = [2, 5, 10]
   private let manager = CLLocationManager()
 
@@ -231,13 +235,14 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
       guard $0.timestamp >= acceptLocationsAfter else { return false }
       let fix = LocationPolicy.fix($0)
       let now = LocationPolicy.wallNow
-      let accepted = policy.observe(fix, now, LocationPolicy.elapsedNow)
-      stationaryMonitor.observe(fix, accepted: accepted, policy: policy,
-        background: UIApplication.shared.applicationState == .background, now: now)
-      return accepted
+      return policy.observe(fix, now, LocationPolicy.elapsedNow)
     }
 
     guard let location = validLocations.last else { return }
+    for accepted in validLocations {
+      stationaryMonitor.observe(LocationPolicy.fix(accepted), location: accepted,
+        background: UIApplication.shared.applicationState != .active)
+    }
 
     if !loggedFirstFix {
       loggedFirstFix = true
@@ -250,15 +255,65 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
   // Relaunched because the member left the wake-up circle (see BackgroundLocationPlugin).
   func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
     guard !stopped, region.identifier == LocationPolicy.wakeRegionIdentifier else { return }
-    stationaryMonitor.reset()
-    policy.resetRestEvidence()
     start()
+    stationaryMonitor.regionExited()
   }
 
-  func locationManager(_ manager: CLLocationManager, didDetermineState state: CLRegionState,
-                       for region: CLRegion) {
-    guard !stopped, !paused else { return }
-    stationaryMonitor.regionStateDetermined(state, for: region)
+  private func sendPresenceSample(_ sample: CLLocation) {
+    presenceSample = sample
+    attemptPresenceSample()
+  }
+
+  private func attemptPresenceSample() {
+    presenceRetry?.cancel()
+    presenceRetry = nil
+    guard !stopped, !paused, let sample = presenceSample else { return }
+    guard isUsableLocation(sample, maxAge: 90), stationaryMonitor.isResting else {
+      presenceSample = nil
+      return
+    }
+    if sending { return } // finishSend retries.
+    if policy.shouldSend(LocationPolicy.fix(sample), LocationPolicy.wallNow, LocationPolicy.elapsedNow,
+                         force: true, resting: false) {
+      presenceSample = nil
+      performSend(sample)
+      return
+    }
+    let work = DispatchWorkItem { [weak self] in self?.attemptPresenceSample() }
+    presenceRetry = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
+  }
+
+  private func presenceBecameMoving(_ location: CLLocation?) {
+    presenceSample = nil
+    presenceRetry?.cancel()
+    presenceRetry = nil
+    if let location, isUsableLocation(location, maxAge: 90) {
+      considerSending(location, force: true)
+    } else {
+      sendPresenceOnly(["mode": "moving"])
+    }
+  }
+
+  private func sendPresenceOnly(_ presence: [String: Any]) {
+    guard !stopped, !paused, collectionAuthorized, let token = readToken() else { return }
+    let payload: [String: Any] = ["presence_only": true, "presence": presence, "active": true,
+                                  "visible": true, "app_state": "background", "token": token]
+    guard let body = try? JSONSerialization.data(withJSONObject: payload) else { return }
+    var request = URLRequest(url: endpoint)
+    request.httpMethod = "POST"
+    request.httpBody = body
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    let stationary = (presence["mode"] as? String) == "stationary"
+    session.dataTask(with: request) { [weak self] data, response, error in
+      let reply = LocationUploadReply(data: data, statusCode: (response as? HTTPURLResponse)?.statusCode, error: error)
+      DispatchQueue.main.async {
+        guard let self, !self.stopped else { return }
+        if stationary && reply.success && !reply.accepted { self.stationaryMonitor.renewalRejected() }
+      }
+    }.resume()
   }
 
   func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?,
@@ -304,6 +359,9 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
     guard collectionAuthorized else { pause(); return }
     guard readToken() != nil, isUsableLocation(location, maxAge: 90) else { return }
 
+    // Stationary: the server keeps the presence; ordinary fixes are not uploaded (renewals are).
+    if stationaryMonitor.isResting && !force { return }
+
     // Keep the newest fix while an upload/backoff is pending,
     // even when it cannot be sent yet.
     if pendingLocation != nil || sending {
@@ -314,7 +372,7 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
       LocationPolicy.fix(location),
       LocationPolicy.wallNow,
       LocationPolicy.elapsedNow,
-      force: force, resting: stationaryMonitor.isResting
+      force: force, resting: false
     ) else {
       return
     }
@@ -338,7 +396,7 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
       LocationPolicy.fix(location),
       LocationPolicy.wallNow,
       LocationPolicy.elapsedNow,
-      force: true, resting: stationaryMonitor.isResting
+      force: true, resting: false
     ) else {
       return
     }
@@ -358,6 +416,7 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
       "token": token,
       "app_state": "background",
       "location_policy_version": 1,
+      "presence": stationaryMonitor.presencePayload,
     ]
 
     guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
@@ -454,6 +513,11 @@ final class LocationRelaunchCoordinator: NSObject, CLLocationManagerDelegate {
     }
 
     endBackgroundTask()
+
+    if presenceSample != nil {
+      attemptPresenceSample()
+      return
+    }
 
     if let pending = pendingLocation,
       isUsableLocation(pending, maxAge: 90),

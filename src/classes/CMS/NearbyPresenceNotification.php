@@ -132,11 +132,7 @@ final class NearbyPresenceNotification {
                 utf8mb4_unicode_ci
                 INNER JOIN membros AS m ON m.id COLLATE utf8mb4_unicode_ci = ea.membro_id COLLATE utf8mb4_unicode_ci
                 WHERE ea.membro_id = :member_id AND ea.em_background = 1 AND lm.localizacao_ativa = 1
-                AND lm.latitude IS NOT NULL AND lm.longitude IS NOT NULL AND lm.atualizada_em >= DATE_SUB(
-                UTC_TIMESTAMP(), INTERVAL ' .
-                self::LOCATION_MAX_AGE_SECONDS .
-                ' SECOND
-             )
+                AND lm.latitude IS NOT NULL AND lm.longitude IS NOT NULL AND ' . LocationPresence::freshSql($this->db, 'lm', self::LOCATION_MAX_AGE_SECONDS) . '
              AND m.nascimento IS NOT NULL
              AND m.nascimento >= \'1900-01-01\'
              AND m.nascimento <= DATE_SUB(UTC_DATE(), INTERVAL 18 YEAR)
@@ -165,10 +161,7 @@ final class NearbyPresenceNotification {
                 utf8mb4_unicode_ci
                 INNER JOIN membros AS m ON m.id COLLATE utf8mb4_unicode_ci = ea.membro_id COLLATE utf8mb4_unicode_ci
                 WHERE ea.em_background = 1 AND lm.localizacao_ativa = 1 AND lm.latitude IS NOT NULL
-                AND lm.longitude IS NOT NULL AND lm.atualizada_em >= DATE_SUB( UTC_TIMESTAMP(), INTERVAL ' .
-                self::LOCATION_MAX_AGE_SECONDS .
-                ' SECOND
-             )
+                AND lm.longitude IS NOT NULL AND ' . LocationPresence::freshSql($this->db, 'lm', self::LOCATION_MAX_AGE_SECONDS) . '
              AND m.nascimento IS NOT NULL
              AND m.nascimento >= \'1900-01-01\'
              AND m.nascimento <= DATE_SUB(UTC_DATE(), INTERVAL 18 YEAR)
@@ -198,10 +191,7 @@ final class NearbyPresenceNotification {
                 FROM localizacao_membro AS lm
                 INNER JOIN membros AS m ON m.id COLLATE utf8mb4_unicode_ci = lm.membro_id COLLATE utf8mb4_unicode_ci
                 WHERE lm.membro_id <> :member_id AND lm.localizacao_ativa = 1 AND lm.visivel = 1 AND lm.latitude IS NOT
-                NULL AND lm.longitude IS NOT NULL AND lm.atualizada_em >= DATE_SUB( UTC_TIMESTAMP(), INTERVAL ' .
-                self::LOCATION_MAX_AGE_SECONDS .
-                ' SECOND
-             )
+                NULL AND lm.longitude IS NOT NULL AND ' . LocationPresence::freshSql($this->db, 'lm', self::LOCATION_MAX_AGE_SECONDS) . '
              AND m.nascimento IS NOT NULL
              AND m.nascimento >= \'1900-01-01\'
              AND m.nascimento <= DATE_SUB(UTC_DATE(), INTERVAL 18 YEAR)

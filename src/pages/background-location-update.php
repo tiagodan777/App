@@ -64,6 +64,11 @@ if ($stateOnly && $appEmBackground === null) {
 $localizacaoAtiva = normalizarBooleanoBackgroundLocation($dados['active'] ?? true, true);
 $visivel = normalizarBooleanoBackgroundLocation($dados['visible'] ?? true, true);
 $locationPushProbe = ($dados['location_push_probe'] ?? null) === 1;
+// Renovação da presença "parado" sem nova posição (builds novas; ver LocationPresence).
+$presenceOnly = normalizarBooleanoBackgroundLocation($dados['presence_only'] ?? false, false);
+if ($presenceOnly && ($stateOnly || $locationPushProbe || !$localizacaoAtiva)) {
+    json_response(['success' => false, 'message' => 'Pedido de presença inválido.'], 400);
+}
 if ($locationPushProbe && ($stateOnly || !$localizacaoAtiva
     || ($dados['location_policy_version'] ?? null) !== 1)) {
     json_response(['success' => false, 'message' => 'Pedido da extensão inválido.'], 400);
@@ -71,7 +76,7 @@ if ($locationPushProbe && ($stateOnly || !$localizacaoAtiva
 $latitude = null;
 $longitude = null;
 $precisao = null;
-if (!$stateOnly && $localizacaoAtiva && ($visivel || isset($dados['latitude'], $dados['longitude']))) {
+if (!$stateOnly && !$presenceOnly && $localizacaoAtiva && ($visivel || isset($dados['latitude'], $dados['longitude']))) {
     if (
         !isset($dados['latitude'], $dados['longitude']) ||
         !is_numeric($dados['latitude']) ||
@@ -95,12 +100,24 @@ try {
             'message' => 'A autorização expirou.'], 401);
     }
     $membroId = (string) $membroId;
+    if ($presenceOnly) {
+        $renovada = false;
+        try {
+            $renovada = (new \App\CMS\LocationPresence($cms->getDatabase()))->renew($membroId, $dados['presence'] ?? null);
+        } catch (Throwable $erroPresenca) {
+            error_log('[background-location-presence-renew] ' . $erroPresenca->getMessage());
+        }
+        // Não renovada: o telemóvel envia uma posição nova em vez de insistir.
+        json_response(['success' => true, 'accepted' => $renovada, 'reason' => $renovada ? 'presence_renewed' : 'presence_not_renewed']);
+    }
     if (!$stateOnly && !$localizacaoAtiva) {
+        try { (new \App\CMS\LocationPresence($cms->getDatabase()))->clear($membroId); }
+        catch (Throwable $erroPresenca) { error_log('[background-location-presence-clear] ' . $erroPresenca->getMessage()); }
         $cms->getLocation()->revokeBackgroundGrant($membroId, $token);
         json_response(['success' => true, 'accepted' => true, 'reason' => 'grant_revoked']);
     }
     $capturedAt = null;
-    if (!$stateOnly && $localizacaoAtiva && ($visivel || isset($dados['latitude'], $dados['longitude']))) {
+    if (!$stateOnly && !$presenceOnly && $localizacaoAtiva && ($visivel || isset($dados['latitude'], $dados['longitude']))) {
         try { $capturedAt = \App\CMS\LocationSample::capturedAt($dados); }
         catch (\InvalidArgumentException $invalidSample) {
             // Authenticated but obsolete samples are acknowledged, never retried forever or made fresh.
@@ -147,6 +164,24 @@ try {
         json_response(['success' => true, 'accepted' => false,
             'reason' => $cms->getLocation()->rejectionReason($membroId, $token)]);
     }
+    $presencaAplicada = null;
+    if ($locationPushProbe && isset($dados['latitude'], $dados['longitude'])) {
+        try {
+            (new \App\CMS\LocationPresence($cms->getDatabase()))->confirmProbe(
+                $membroId, (float) $dados['latitude'], (float) $dados['longitude']);
+        } catch (Throwable $erroPresenca) {
+            error_log('[background-location-presence-probe] ' . $erroPresenca->getMessage());
+        }
+    }
+    if (isset($dados['presence'], $dados['latitude'], $dados['longitude'])) {
+        try {
+            $presencaAplicada = (new \App\CMS\LocationPresence($cms->getDatabase()))->afterSample(
+                $membroId, (float) $dados['latitude'], (float) $dados['longitude'], $dados['presence']);
+        } catch (Throwable $erroPresenca) {
+            // A posição já foi guardada; a presença longa é só um extra.
+            error_log('[background-location-presence] ' . $erroPresenca->getMessage());
+        }
+    }
     try {
         $posicaoNova = $nearby->locationSnapshot($membroId);
         $nearby->processLocationChange($membroId, $posicaoAnterior, $posicaoNova);
@@ -159,9 +194,9 @@ try {
         error_log('[background-location-nearby] ' . $erroProximidade->getMessage());
     }
     if ($locationPushProbe) {
-        json_response(['success' => true, 'accepted' => true, 'location_push_probe' => 1]);
+        json_response(['success' => true, 'accepted' => true, 'location_push_probe' => 1, 'presence' => $presencaAplicada]);
     }
-    json_response(['success' => true, 'accepted' => true]);
+    json_response(['success' => true, 'accepted' => true, 'presence' => $presencaAplicada]);
 } catch (Throwable $erro) {
     error_log('[background-location-update] ' . $erro->getMessage());
     json_response(['success' => false, 'message' => 'Não foi possível atualizar a localização.'], 500);
