@@ -147,7 +147,7 @@ final class LocationPresence {
     }
 
     /** Quanto tempo uma presença "parado" dura sem confirmação antes de o servidor perguntar ao iPhone. */
-    public const PROBE_AFTER_SECONDS = 1200;
+    public const PROBE_AFTER_SECONDS = 300;
 
     /**
      * Resposta a uma notificação silenciosa de localização (app encerrada): se o telemóvel ainda

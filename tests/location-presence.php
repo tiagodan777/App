@@ -135,7 +135,7 @@ function simulatePresence(callable $truth, int $duration, array $o = []): array 
     $newBuild = $o['new'] ?? true; $kill = $o['kill'] ?? PHP_INT_MAX; $battery = $o['battery'] ?? PHP_INT_MAX;
     $exitDelay = $o['exit_delay'] ?? 120; $indoorAcc = $o['indoor_accuracy'] ?? 35; $ttl = $o['ttl'] ?? 7200;
     $batteryReport = $o['battery_report'] ?? true;
-    // iPhone: the server sends a silent location push 20 min after the last confirmation, then
+    // iPhone: the server sends a silent location push 5 min after the last confirmation, then
     // retries every 3 min; the extension answers even with the app closed. Android: no probes.
     $probes = $o['probes'] ?? true; $networkOff = $o['network_off'] ?? PHP_INT_MAX;
     $lastConfirm = 0; $lastProbe = -999;
@@ -155,14 +155,18 @@ function simulatePresence(callable $truth, int $duration, array $o = []): array 
         if ($t >= $battery) { $alive = false; }
         elseif ($t === $kill) { $alive = false; }
         $online = $t < $networkOff;
-        if ($presenceRow !== null && $probes && $t - $lastConfirm >= LocationPresence::PROBE_AFTER_SECONDS && $t - $lastProbe >= 180) {
+        // Real server: stationary presences are probed PROBE_AFTER_SECONDS after the last
+        // confirmation; anyone else whose app is asleep, once the position is >180 s old.
+        $dueProbe = $presenceRow !== null ? $t - $lastConfirm >= LocationPresence::PROBE_AFTER_SECONDS
+            : (!$alive && $row !== null && $t - ($row['updated_at'] - 1_800_000_000) >= 180);
+        if ($probes && $newBuild && $dueProbe && $t - $lastProbe >= 180) {
             $lastProbe = $t;
             if ($t < $battery && $online) {
                 $here = $sample($x, $t, 15, 0);
-                if (TemporalProximity::metres(['latitude' => $presenceRow['p_lat'], 'longitude' => $presenceRow['p_lon']], $here) <= 150) {
+                if ($presenceRow !== null && TemporalProximity::metres(['latitude' => $presenceRow['p_lat'], 'longitude' => $presenceRow['p_lon']], $here) <= 150) {
                     $presenceRow['p_valid'] = 1_800_000_000 + $t + ProximityRollout::presenceMaxTtl();
                     $row = $here; $h->observe('a', $row); $lastConfirm = $t;
-                } else { $presenceRow = null; $row = $here; $h->observe('a', $row); }
+                } else { $presenceRow = null; $row = $here; $h->observe('a', $row); $lastConfirm = $t; }
             }
         }
         if ($t < $battery && $det->stationary && $det->anchor !== null) {
@@ -222,6 +226,10 @@ $results = [
     'bar_3h_app_viva' => simulatePresence($bar, 3 * 3600),
     'bar_3h_app_morta_aos_20min' => simulatePresence($bar, 3 * 3600, ['kill' => 1200]),
     'bar_3h_app_morta_sem_notificacao_silenciosa' => simulatePresence($bar, 3 * 3600, ['kill' => 1200, 'probes' => false]),
+    // Teste real de 30/11: app suspensa pelo iOS quando parado; geofence a demorar 35 min.
+    'vai_e_volta_app_suspensa_geofence_35min' => simulatePresence(
+        fn(int $t) => $t < 1800 ? 0.0 : ($t < 2014 ? ($t - 1800) * 1.4 : ($t < 2600 ? 300.0 : ($t < 2793 ? 300 - ($t - 2600) * 1.4 : 30.0))),
+        4200, ['kill' => 600, 'exit_delay' => 2100]),
     'sai_de_casa_sem_dados_moveis' => simulatePresence($leave(1800), 2 * 3600, ['network_off' => 1790]),
     'bar_dentro_de_casa_precisao_70m' => simulatePresence($bar, 3600, ['indoor_accuracy' => 70]),
     'sai_do_bar_a_pe' => simulatePresence($leave(1800), 2700),
@@ -240,6 +248,8 @@ checkPresence($results['bar_3h_app_viva']['visible_near'] >= 99, 'bar 3 h com a 
 checkPresence($results['bar_3h_app_morta_aos_20min']['visible_near'] >= 99, 'iPhone com app encerrada no bar: sempre visível (notificação silenciosa)');
 checkPresence($results['bar_3h_app_morta_sem_notificacao_silenciosa']['visible_near'] < 40, 'sem notificação silenciosa: só 45 min (limite conhecido no Android morto)');
 checkPresence($results['sai_de_casa_sem_dados_moveis']['ghost_seconds'] <= 2700, 'sair sem dados móveis: fantasma no máximo 45 min');
+checkPresence($results['vai_e_volta_app_suspensa_geofence_35min']['ghost_seconds'] <= 360, 'app suspensa e geofence lenta: sai em ≤ ~5 min (notificação silenciosa)');
+checkPresence($results['vai_e_volta_app_suspensa_geofence_35min']['visible_near'] >= 85, 'app suspensa e geofence lenta: volta a aparecer em ≤ ~5 min');
 checkPresence($results['bar_dentro_de_casa_precisao_70m']['visible_near'] >= 99, 'dentro de casa com 70 m de erro: visível');
 checkPresence($results['sai_do_bar_a_pe']['ghost_seconds'] <= 180, 'sair a pé: no máximo ~3 min "fantasma"');
 checkPresence($results['sai_do_bar_app_morta']['ghost_seconds'] <= 180, 'sair com a app morta: a geofence acorda');

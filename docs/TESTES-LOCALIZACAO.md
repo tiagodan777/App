@@ -6,7 +6,7 @@
   - **iPhone:** arma uma geofence de 150 m no iOS e fica só com Wi-Fi/antenas. A geofence relança a Margot mesmo que tenha sido fechada.
   - **Android:** arma uma geofence de 150 m no Google Play Services, que acorda a app mesmo depois de a Samsung/Xiaomi a matarem.
   - Enquanto a app está viva, renova "continuo aqui" de 10 em 10 min, sem GPS.
-  - **iPhone com a app encerrada:** 20 min depois da última confirmação, o servidor envia uma notificação silenciosa de localização (`LocationRecovery` + extensão `MargotLocationProbe`); a resposta renova. Sem resposta, tenta de novo a cada 3–8 min. Requer no serviço `app-location-recovery` da VM: `MARGOT_LOCATION_RECOVERY_ENABLED=1` e `MARGOT_LOCATION_RECOVERY_MEMBERS` com os testers (ou `*`).
+  - **iPhone com a app encerrada:** 5 min depois da última confirmação, o servidor envia uma notificação silenciosa de localização (`LocationRecovery` + extensão `MargotLocationProbe`); a resposta renova. Sem resposta, tenta de novo a cada 3–8 min. Requer no serviço `app-location-recovery` da VM: `MARGOT_LOCATION_RECOVERY_ENABLED=1` e `MARGOT_LOCATION_RECOVERY_MEMBERS` com os testers (ou `*`).
 - **Sair do sítio** (geofence, posição longe ou passos a andar): volta logo ao GPS e diz ao servidor que já não está ali.
 - **Builds antigas** não mudam nada: continuam com a regra dos 10 min.
 - **Servidor:** `config/proximity.php` → `'presence' => 'testers'` (só testers). Para desligar sem deploy: variável `MARGOT_PRESENCE=off`. Para todos: `'all'`.
@@ -49,7 +49,7 @@ O último evento (`presence_stationary`, `geofence_exit`, `geofence_restart`…)
 |---|---|---|
 | 1 | App aberta, parado | Visível sempre |
 | 2 | Segundo plano, parado 30 min | Visível sempre; `parado_ate` ≈ agora + 45 min (vai avançando); Consola: `stationary`, depois `renew` de 10 em 10 min |
-| 3 | **App fechada** (iPhone: deslizar para cima; Android: `adb shell am kill com.margot.app`), parado 60 min | **Visível sempre** (iPhone: a notificação silenciosa renova de ~20 em 20 min) |
+| 3 | **App fechada** (iPhone: deslizar para cima; Android: `adb shell am kill com.margot.app`), parado 60 min | **Visível sempre** (iPhone: a notificação silenciosa renova de ~5 em 5 min) |
 | 4 | Parado e depois andar 300 m (app em segundo plano) | Deixa de aparecer no sítio antigo em 1–3 min; volta a enviar a posição nova |
 | 5 | App fechada, parado, depois andar 300 m | A geofence acorda a app; deixa o sítio antigo em ~1–5 min |
 | 6 | Autocarro/carro | Nunca "parado" em andamento; posições frequentes |
