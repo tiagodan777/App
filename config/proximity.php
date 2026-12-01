@@ -16,7 +16,7 @@ return [
     'v2' => 'testers',
     'presence' => 'testers',
     // Sem confirmação (app viva de 10 em 10 min, ou resposta à notificação silenciosa do
-    // iPhone, pedida ao fim de 20 min), a pessoa deixa de aparecer ao fim de 45 min.
+    // iPhone, pedida ao fim de 5 min), a pessoa deixa de aparecer ao fim de 45 min.
     'presence_max_ttl' => 2700,
     'testers' => [
         'bcad0cb1-9cec-11f1-9863-42010a840002',
