@@ -67,6 +67,35 @@ $row = $db->query("SELECT valida_ate FROM localizacao_presenca WHERE membro_id =
 checkPresence($row === gmdate('Y-m-d H:i:s', (int) $now + 1300 + 7200) . '.000', 'renovada pela validade máxima');
 checkPresence($presence->confirmProbe('tester', 38.0, -26.996, $now + 2600) === false, 'resposta silenciosa longe apaga');
 checkPresence($presence->confirmProbe('tester', 38.0, -27.0, $now + 2700) === null, 'sem presença: nada a confirmar');
+// App encerrada antes de confirmar "parado": a resposta perto da posição anterior cria a presença.
+$prev = ['latitude' => 38.0, 'longitude' => -27.0, 'accuracy' => 10];
+checkPresence($presence->confirmProbe('tester', 38.0003, -27.0, $now + 2800, $prev, 15.0) === true, 'resposta no mesmo sítio sem presença: fica parado');
+$row = $db->query("SELECT latitude, raio_m, valida_ate FROM localizacao_presenca WHERE membro_id = 'tester'")->fetch(PDO::FETCH_ASSOC);
+checkPresence((float) $row['latitude'] === 38.0003 && (int) $row['raio_m'] === 150
+    && $row['valida_ate'] === gmdate('Y-m-d H:i:s', (int) $now + 2800 + 7200) . '.000', 'presença criada na posição da resposta, validade máxima');
+$presence->clear('tester');
+checkPresence($presence->confirmProbe('tester', 38.0, -26.998, $now + 2900, $prev, 15.0) === null, 'resposta longe da anterior (~175 m): continua em movimento');
+checkPresence($presence->confirmProbe('tester', 38.0003, -27.0, $now + 2900, $prev, 500.0) === null, 'resposta imprecisa (500 m): não cria presença');
+checkPresence($presence->confirmProbe('other', 38.0003, -27.0, $now + 2900, $prev, 15.0) === null, 'fora do rollout: não cria presença');
+checkPresence(!$db->query("SELECT 1 FROM localizacao_presenca WHERE membro_id = 'other'")->fetchColumn(), 'fora do rollout: nada na tabela');
+$presence->clear('tester');
+// Orçamento: BUSY_PROBES+ perguntas em 24 h => de 10 em 10 min.
+$db->exec('CREATE TABLE probe_budget (a TEXT)');
+$db->exec("INSERT INTO probe_budget VALUES ('" . json_encode(range(1796000000, 1796000000 + (LocationPresence::BUSY_PROBES - 1) * 300, 300)) . "'), ('"
+    . json_encode(range(1796000000, 1796000000 + (LocationPresence::BUSY_PROBES - 2) * 300, 300)) . "'), ('[]')");
+$busy = $db->query('SELECT ' . LocationPresence::busySql('a') . ' FROM probe_budget')->fetchAll(PDO::FETCH_COLUMN);
+checkPresence(array_map('intval', $busy) === [1, 0, 0], 'orçamento: BUSY_PROBES perguntas = ocupado, menos = normal');
+checkPresence(str_contains(LocationPresence::recentlyConfirmedSql($db, 'm', 'a'), (string) LocationPresence::BUSY_PROBE_AFTER_SECONDS)
+    && str_contains(LocationPresence::recentlyConfirmedSql($db, 'm'), 'INTERVAL ' . LocationPresence::PROBE_AFTER_SECONDS . ' SECOND'),
+    'parado: 5 min normalmente, 10 min com orçamento ocupado');
+// Um dia inteiro parado em casa: 5 min até 120 perguntas, depois 10 min. Nunca esgota as 180.
+$hist = []; $out = 0;
+for ($t = 0, $last = -1e9; $t < 3 * 86400; $t += 30) {
+    $hist = array_values(array_filter($hist, fn($h) => $t - $h < 86400));
+    $every = count($hist) >= LocationPresence::BUSY_PROBES ? LocationPresence::BUSY_PROBE_AFTER_SECONDS : LocationPresence::PROBE_AFTER_SECONDS;
+    if ($t - $last >= $every) { if (count($hist) >= App\CMS\LocationRecovery::MAX_DAILY) $out++; else { $hist[] = $t; $last = $t; } }
+}
+checkPresence($out === 0 && count($hist) < App\CMS\LocationRecovery::MAX_DAILY, 'parado 3 dias: nunca fica sem perguntas (' . count($hist) . '/24 h)');
 
 $base = ['latitude' => 38.0, 'longitude' => -27.0, 'p_lat' => 38.0, 'p_lon' => -27.0, 'p_radius' => 150, 'p_valid' => $now + 3600];
 $v = LocationPresence::effectiveValidity($base, $now - 1800, 600, $now);

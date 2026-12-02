@@ -148,18 +148,50 @@ final class LocationPresence {
 
     /** Quanto tempo uma presença "parado" dura sem confirmação antes de o servidor perguntar ao iPhone. */
     public const PROBE_AFTER_SECONDS = 300;
+    /**
+     * Orçamento: com BUSY_PROBES ou mais perguntas nas últimas 24 h (ex.: parado em casa o dia todo),
+     * pergunta só de 10 em 10 min. Assim um dia inteiro fica abaixo de LocationRecovery::MAX_DAILY
+     * e o telemóvel nunca fica sem perguntas (antes: 180 esgotadas em ~9 h e a pessoa desaparecia).
+     */
+    public const BUSY_PROBES = 72;
+    public const BUSY_PROBE_AFTER_SECONDS = 600;
+    /** Resposta a uma pergunta perto da posição anterior: a pessoa está parada (app encerrada). */
+    public const PROBE_STILL_MIN = 50;
+    public const PROBE_STILL_MAX = 120;
+    public const PROBE_MAX_ACCURACY = 100;
+
+    /** SQL: verdadeiro quando o histórico de perguntas (JSON [t1,t2,...]) já vai em BUSY_PROBES. */
+    public static function busySql(string $attemptsColumn): string {
+        // Cada entrada ocupa 11 caracteres ("1796210923,"); evita interpretar JSON no MySQL.
+        return 'LENGTH(' . $attemptsColumn . ') > ' . (self::BUSY_PROBES * 11);
+    }
 
     /**
      * Resposta a uma notificação silenciosa de localização (app encerrada): se o telemóvel ainda
      * está dentro do raio, a presença é renovada; se não, é apagada (saiu sem a geofence avisar).
      */
-    public function confirmProbe(string $memberId, float $latitude, float $longitude, ?float $now = null): ?bool {
+    public function confirmProbe(string $memberId, float $latitude, float $longitude, ?float $now = null,
+                                 ?array $previous = null, ?float $accuracy = null): ?bool {
         if (!self::available($this->db)) return null;
         $statement = $this->db->prepare('SELECT latitude, longitude, raio_m FROM localizacao_presenca
             WHERE membro_id = :member AND modo = :mode');
         $statement->execute(['member' => $memberId, 'mode' => 'parado']);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
-        if (!$row) return null;
+        if (!$row) {
+            // App encerrada antes de o telemóvel confirmar "parado": se a resposta cai perto da
+            // posição anterior, o servidor marca-o como parado (visível até 45 min sem confirmação,
+            // perguntas de 5 em 5 min em vez de 3 em 3).
+            if ($previous === null || !ProximityRollout::presenceEnabledFor($memberId)
+                || !isset($previous['latitude'], $previous['longitude'])) return null;
+            $accuracy = $accuracy !== null && is_finite($accuracy) && $accuracy > 0 ? $accuracy : self::PROBE_MAX_ACCURACY;
+            $previousAccuracy = (float) ($previous['accuracy'] ?? self::PROBE_MAX_ACCURACY);
+            if ($accuracy > self::PROBE_MAX_ACCURACY) return null;
+            $still = max(self::PROBE_STILL_MIN, min(self::PROBE_STILL_MAX, $accuracy + $previousAccuracy + 30));
+            if (TemporalProximity::metres(['latitude' => (float) $previous['latitude'], 'longitude' => (float) $previous['longitude']],
+                ['latitude' => $latitude, 'longitude' => $longitude]) > $still) return null;
+            return $this->afterSample($memberId, $latitude, $longitude, ['mode' => 'stationary',
+                'radius_m' => self::DEFAULT_RADIUS, 'ttl_s' => ProximityRollout::presenceMaxTtl()], $now) === 'stationary';
+        }
         $inside = TemporalProximity::metres(['latitude' => (float) $row['latitude'], 'longitude' => (float) $row['longitude']],
             ['latitude' => $latitude, 'longitude' => $longitude]) <= (float) $row['raio_m'];
         if (!$inside || !ProximityRollout::presenceEnabledFor($memberId)) {
@@ -178,12 +210,15 @@ final class LocationPresence {
      * SQL para LocationRecovery: não perguntar a quem confirmou "parado" há menos de
      * PROBE_AFTER_SECONDS (a app viva renova sozinha de 10 em 10 min).
      */
-    public static function recentlyConfirmedSql(PDO $db, string $memberColumn): string {
+    public static function recentlyConfirmedSql(PDO $db, string $memberColumn, ?string $attemptsColumn = null): string {
         if (!self::available($db) || ProximityRollout::presenceMode() === 'off') return '';
+        $after = $attemptsColumn === null ? (string) self::PROBE_AFTER_SECONDS
+            : '(CASE WHEN ' . self::busySql($attemptsColumn) . ' THEN ' . self::BUSY_PROBE_AFTER_SECONDS
+                . ' ELSE ' . self::PROBE_AFTER_SECONDS . ' END)';
         return ' AND NOT EXISTS (SELECT 1 FROM localizacao_presenca lp_probe
             WHERE lp_probe.membro_id COLLATE utf8mb4_unicode_ci = ' . $memberColumn . ' COLLATE utf8mb4_unicode_ci
               AND lp_probe.valida_ate > UTC_TIMESTAMP()
-              AND lp_probe.atualizada_em > DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ' . self::PROBE_AFTER_SECONDS . ' SECOND))';
+              AND lp_probe.atualizada_em > DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ' . $after . ' SECOND))';
     }
 
     public function clear(string $memberId): void {

@@ -14,7 +14,7 @@ declare(strict_types=1);
  */
 return [
     'v2' => 'testers',
-    'presence' => 'testers',
+    'presence' => 'all',
     // Sem confirmação (app viva de 10 em 10 min, ou resposta à notificação silenciosa do
     // iPhone, pedida ao fim de 5 min), a pessoa deixa de aparecer ao fim de 45 min.
     'presence_max_ttl' => 2700,

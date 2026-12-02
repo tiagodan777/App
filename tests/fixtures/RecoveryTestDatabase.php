@@ -33,7 +33,7 @@ final class RecoveryTestDatabase extends PDO {
             $hook($this);
         }
         $query = str_replace('FOR UPDATE', '', $query);
-        $query = preg_replace('/DATE_SUB\(UTC_TIMESTAMP\(3\), INTERVAL (CASE WHEN d.recovery_version = 2 THEN \d+ ELSE \d+ END) SECOND\)/',
+        $query = preg_replace('/DATE_SUB\(UTC_TIMESTAMP\(3\), INTERVAL (CASE WHEN .+? END) SECOND\)/',
             "datetime('now', '-' || ($1) || ' seconds')", $query);
         $query = str_replace('ON DUPLICATE KEY UPDATE', 'ON CONFLICT(device_key) DO UPDATE SET', $query);
         $query = preg_replace('/VALUES\((\w+)\)/', 'excluded.$1', $query);

@@ -15,7 +15,11 @@ final class LocationRecovery {
     }
 
     private static function intervalSql(): string {
-        return 'CASE WHEN d.recovery_version = 2 THEN ' . self::FAST_SECONDS
+        // Muitas perguntas nas últimas 24 h (em movimento com a app encerrada): abranda para não
+        // esgotar MAX_DAILY a meio do dia.
+        return 'CASE WHEN ' . LocationPresence::busySql('d.attempts_json') . ' THEN '
+            . LocationPresence::BUSY_PROBE_AFTER_SECONDS
+            . ' WHEN d.recovery_version = 2 THEN ' . self::FAST_SECONDS
             . ' ELSE ' . self::STALE_SECONDS . ' END';
     }
 
@@ -90,7 +94,7 @@ final class LocationRecovery {
             WHERE d.device_key = :key AND d.enabled = 1 AND d.expires_at > :now
               AND lm.localizacao_ativa = 1 AND lm.latitude IS NOT NULL AND lm.longitude IS NOT NULL
               AND lm.capturada_em < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL " . self::intervalSql() . " SECOND)"
-              . LocationPresence::recentlyConfirmedSql($this->db, 'd.membro_id') . "
+              . LocationPresence::recentlyConfirmedSql($this->db, 'd.membro_id', 'd.attempts_json') . "
               AND EXISTS (SELECT 1 FROM token t WHERE t.token = d.token_hash
                 AND t.membro_id = d.membro_id AND t.proposito = 'background_location'
                 AND t.validade > UTC_TIMESTAMP())");
@@ -142,7 +146,7 @@ final class LocationRecovery {
             INNER JOIN localizacao_membro lm ON lm.membro_id = d.membro_id
             WHERE d.enabled = 1 AND d.expires_at > :now AND (d.next_at <= :due OR lm.capturada_em > d.last_capture)
               AND lm.localizacao_ativa = 1 AND lm.capturada_em < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL '
-            . self::intervalSql() . ' SECOND)' . LocationPresence::recentlyConfirmedSql($this->db, 'd.membro_id')
+            . self::intervalSql() . ' SECOND)' . LocationPresence::recentlyConfirmedSql($this->db, 'd.membro_id', 'd.attempts_json')
             . $filter . ' ORDER BY d.next_at, d.device_key LIMIT 100');
         $statement->execute($parameters);
         foreach ($statement->fetchAll(PDO::FETCH_COLUMN) as $key) {
@@ -268,6 +272,10 @@ final class LocationRecovery {
                 $this->db->commit();
                 return false;
             }
+            $statement = $this->db->prepare('SELECT latitude, longitude, precisao_m AS accuracy
+                FROM localizacao_membro WHERE membro_id = :member AND latitude IS NOT NULL');
+            $statement->execute(['member' => $member]);
+            $previous = $statement->fetch(PDO::FETCH_ASSOC) ?: null;
             $accepted = (new Location($this->db))->saveLocationPush($member, $token, $payload);
             if ($accepted) {
                 $statement = $this->db->prepare('UPDATE location_recovery_devices SET failures = 0, next_at = 0,
@@ -279,7 +287,8 @@ final class LocationRecovery {
             if ($accepted && isset($payload['latitude'], $payload['longitude'])) {
                 try {
                     // App encerrada e parada: a resposta renova (ou apaga) a presença "parado".
-                    (new LocationPresence($this->db))->confirmProbe($member, (float) $payload['latitude'], (float) $payload['longitude']);
+                    (new LocationPresence($this->db))->confirmProbe($member, (float) $payload['latitude'], (float) $payload['longitude'],
+                        null, $previous, isset($payload['accuracy']) && is_numeric($payload['accuracy']) ? (float) $payload['accuracy'] : null);
                 } catch (\Throwable $presenceError) {
                     error_log('[location-recovery-presence] ' . get_class($presenceError));
                 }
