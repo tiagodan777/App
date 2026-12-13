@@ -21,16 +21,18 @@ const card = (await readFile(resolve(root, 'templates/partials/chat-continuation
 assert.ok(!card.includes('{{'), 'All template variables replaced');
 
 let answer = { status: 200, body: { success: true } };
+let pending = true;
 const posts = [];
+const polls = [];
 
-const page = (lang) => `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+const page = (lang, withCard = true) => `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="stylesheet" href="/estilos/theme.css"><link rel="stylesheet" href="/estilos/chat.css">
   <link rel="stylesheet" href="/estilos/chat-continuation.css">
   <script>Object.defineProperty(navigator, 'language', { get: () => '${lang}' });</script>
   <script src="/js/i18n-en.js"></script><script src="/js/i18n-en-6.js"></script><script src="/js/i18n.js"></script>
-  </head><body><main id="chat-pagina" class="chat-pagina">
+  </head><body><main id="chat-pagina" class="chat-pagina" data-outro-id="1">
   <section id="chat-mensagens" class="chat-mensagens"><div>${Array.from({ length: 12 }, (_, i) => `<p>Mensagem ${i}</p>`).join('')}</div></section>
-  ${card}<form class="chat-form"><div class="chat-compositor"><textarea></textarea></div></form>
+  ${withCard ? card : ''}<form id="chat-form" class="chat-form" action="/messages/1"><div class="chat-compositor"><textarea></textarea></div></form>
   </main><script src="/js/chat-continuation.js"></script>
   <script>window.MargotI18n && MargotI18n.translate(document.body);</script></body></html>`;
 
@@ -38,7 +40,11 @@ const types = { '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/we
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
-    if (url.pathname === '/messages/1' && req.method === 'POST') {
+    if (url.pathname === '/messages/1' && url.searchParams.get('api') === 'continuation') {
+      polls.push(url.search);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, pending, html: pending ? card : '' }));
+    } else if (url.pathname === '/messages/1' && req.method === 'POST') {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       posts.push({ body: Buffer.concat(chunks).toString(), csrf: req.headers['x-csrf-token'] || '' });
@@ -46,7 +52,7 @@ const server = createServer(async (req, res) => {
       res.end(JSON.stringify(answer.body));
     } else if (url.pathname === '/chat') {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.end(page(url.searchParams.get('lang') || 'pt-PT'));
+      res.end(page(url.searchParams.get('lang') || 'pt-PT', url.searchParams.get('card') !== '0'));
     } else if (url.pathname === '/avatar.svg') {
       res.setHeader('Content-Type', 'image/svg+xml');
       res.end('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><circle cx="30" cy="30" r="30" fill="#f59"/></svg>');
@@ -143,6 +149,38 @@ try {
   assert.match(await tab.locator('.chat-continuacao-confirmar').innerText(), /Are you sure\?[\s\S]*near each other/);
   if (shots) await tab.screenshot({ path: `${shots}/continuacao-${engine}-en.png` });
   pass('English texts');
+
+  // Real time: a message or Hey from the other person makes the card appear without reopening.
+  await tab.goto(base + '/chat?card=0');
+  assert.equal(await tab.locator('#chat-continuacao').count(), 0);
+  await tab.evaluate(() => window.dispatchEvent(new CustomEvent('app:chat-message',
+    { detail: { message: { emissor_id: '2', destinatario_id: '9' } } })));
+  await tab.waitForTimeout(700);
+  assert.equal(polls.length, 0, 'Messages from someone else are ignored');
+  await tab.evaluate(() => window.dispatchEvent(new CustomEvent('app:chat-message',
+    { detail: { message: { emissor_id: '1', destinatario_id: '9' } } })));
+  await tab.waitForSelector('#chat-continuacao', { timeout: 2000 });
+  assert.equal(polls.length, 1);
+  assert.equal(await tab.locator('#chat-continuacao').count(), 1);
+  await tab.waitForTimeout(600);
+  assert.equal(await tab.evaluate(() => getComputedStyle(document.getElementById('chat-continuacao')).opacity), '1');
+  assert.ok(await tab.evaluate(() => document.getElementById('chat-continuacao').nextElementSibling.id === 'chat-form'));
+  answer = { status: 200, body: { success: true, accepted: true } };
+  await tab.click('[data-continuacao="aceitar"]');
+  await tab.waitForSelector('#chat-continuacao', { state: 'detached', timeout: 4000 });
+  pass('card appears in real time after a message from the other person');
+
+  pending = false;
+  await tab.evaluate(() => window.dispatchEvent(new CustomEvent('app:hey-recebido', { detail: { from_member_id: '1' } })));
+  await tab.waitForTimeout(700);
+  assert.equal(polls.length, 2, 'A Hey from the other person also checks');
+  assert.equal(await tab.locator('#chat-continuacao').count(), 0, 'No card without a pending request');
+  pending = true;
+  await tab.evaluate(() => window.dispatchEvent(new CustomEvent('app:hey-recebido', { detail: { from_member_id: '1' } })));
+  await tab.waitForSelector('#chat-continuacao', { timeout: 2000 });
+  await tab.evaluate(() => window.dispatchEvent(new CustomEvent('app:connection-created', { detail: { other_member_id: '1' } })));
+  await tab.waitForSelector('#chat-continuacao', { state: 'detached', timeout: 2000 });
+  pass('Hey checks too; connecting another way removes the card');
 
   // Leaving the page stops pending work.
   await tab.goto(base + '/chat');

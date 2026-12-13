@@ -305,6 +305,18 @@ export async function testHttp(run) {
         field: ['continuacao_pendente', true]
     });
 
+    add('Cartão em tempo real', 'messages', 200, {
+        query: { target: B, unconnected: '1', continuation: '1', api: 'continuation' },
+        success: true,
+        top: ['pending', true]
+    });
+
+    add('Sem cartão em tempo real sem pedido', 'messages', 200, {
+        query: { target: B, unconnected: '1', api: 'continuation' },
+        success: true,
+        top: ['pending', false]
+    });
+
     add('Sem cartão quando estão ligados', 'messages', 200, {
         query: { target: B, continuation: '1' },
         field: ['continuacao_pendente', false]
@@ -555,6 +567,10 @@ export async function testHttp(run) {
 
             if (c.success !== undefined) {
                 assert.equal(JSON.parse(r.text).success, c.success, c.name);
+            }
+
+            if (c.top) {
+                assert.equal(JSON.parse(r.text)[c.top[0]], c.top[1], c.name);
             }
 
             if (c.messageType) {

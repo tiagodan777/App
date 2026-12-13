@@ -70,7 +70,7 @@ function sendHey(string $from, string $to, bool $inRadius): array {
 }
 
 // Sem contacto anterior, fora do raio ninguém começa uma conversa.
-same(null, $rules->initiatorId($a, $b), 'Sem contacto inicial');
+same(null, $rules->lastSenderId($a, $b), 'Sem contacto inicial');
 same('out_of_radius', sendMessage($a, $b, false)['reason'], 'Iniciar fora do raio');
 same(Continuation::MESSAGE_OUT_OF_RADIUS, sendMessage($a, $b, false)['message'], 'Texto sem "100 metros"');
 same('out_of_radius', sendHey($a, $b, false)['reason'], 'Hey inicial fora do raio');
@@ -83,7 +83,8 @@ same([false, 429, 'initiator_limit'], [$third['allowed'], $third['status'], $thi
 check(sendHey($a, $b, true)['allowed'], '1.º Hey dentro do raio');
 check(sendHey($a, $b, true)['allowed'], '2.º Hey dentro do raio');
 same(Continuation::HEY_LIMIT, sendHey($a, $b, true)['message'], '3.º Hey recusado');
-same($a, $rules->initiatorId($b, $a), 'Quem iniciou é o primeiro a enviar');
+same($a, $rules->lastSenderId($b, $a), 'Último contacto');
+same('out_of_radius', sendMessage($a, $b, false)['reason'], 'Quem enviou por último não envia à distância');
 same(false, $rules->pendingFor($a, $b), 'Sem pedido antes de resposta à distância');
 
 // Quem recebeu responde fora do raio: cria pedido pendente, com 2 mensagens e 2 Heys.
@@ -97,7 +98,8 @@ check(sendHey($b, $a, false)['allowed'], '2.º Hey à distância');
 same('waiting', sendHey($b, $a, false)['reason'], '3.º Hey à distância');
 
 // Quem iniciou continua sem poder enviar fora do raio, mas dentro do raio já não tem limite.
-same('out_of_radius', sendMessage($a, $b, false)['reason'], 'Quem iniciou não envia à distância');
+same([403, 'decide_first', Continuation::DECIDE_FIRST], array_values(array_intersect_key(sendMessage($a, $b, false), ['status' => 0, 'reason' => 0, 'message' => 0])), 'Com pedido por decidir, decide no cartão');
+same('decide_first', sendHey($a, $b, false)['reason'], 'Hey com pedido por decidir');
 check(sendMessage($a, $b, true)['allowed'], 'Depois da resposta, sem limite dentro do raio');
 check(sendHey($a, $b, true)['allowed'], 'Depois da resposta, Heys sem limite dentro do raio');
 
@@ -112,6 +114,8 @@ same('declined', sendHey($b, $a, false)['reason'], 'Depois de recusar, Hey à di
 same(false, $rules->decline($a, $b), 'Recusar duas vezes');
 check(sendMessage($b, $a, true)['allowed'], 'Dentro do raio voltam a falar');
 same(0, (int) $db->runSQL("SELECT COUNT(*) FROM conversas_continuacao WHERE estado = 'recusada'")->fetchColumn(), 'Recusa apagada');
+same('out_of_radius', sendMessage($b, $a, false)['reason'], 'Sem recusa, vale o último contacto');
+check(sendMessage($a, $b, true)['allowed'], 'Resposta perto');
 check(sendMessage($b, $a, false)['allowed'], 'A recusa acaba quando voltam a falar perto; novo pedido');
 same(true, $rules->pendingFor($a, $b), 'Novo cartão depois de voltarem a estar perto');
 
@@ -123,10 +127,19 @@ same(false, $rules->accept($a, $b), 'Aceitar duas vezes');
 
 // Se a ligação for removida depois, um novo envio à distância volta a pedir.
 $connections->disconnect($a, $b);
+same('out_of_radius', sendMessage($b, $a, false)['reason'], 'Depois de desligar, vale o último contacto');
+check(sendMessage($a, $b, true)['allowed'], 'Mensagem perto depois de desligar');
 check(sendMessage($b, $a, false)['allowed'], 'Depois de desligar, quem recebeu pode voltar a pedir');
 same(true, $rules->pendingFor($a, $b), 'Novo pedido depois de desligar');
 
 // O primeiro contacto pode ser um Hey; o outro par é independente.
+// Par com história: E falou primeiro há muito tempo; agora D escreve perto e E responde de longe.
+check(sendMessage($e, $d, true)['allowed'], 'Conversa antiga de E');
+check(sendMessage($d, $e, true)['allowed'], 'D responde perto');
+check(sendMessage($e, $d, false)['allowed'], 'E responde de longe mesmo tendo falado primeiro');
+same(true, $rules->pendingFor($d, $e), 'Cartão para D');
+same(true, $rules->decline($d, $e), 'D recusa');
+$db->runSQL('DELETE FROM conversas_continuacao');
 check(sendHey($d, $e, true)['allowed'], 'Hey inicial');
 check(sendHey($e, $d, false)['allowed'], 'Hey de volta à distância');
 same(true, $rules->pendingFor($d, $e), 'Cartão depois de um Hey à distância');

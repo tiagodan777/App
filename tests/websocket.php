@@ -93,7 +93,7 @@ try {
 
     // Heys à distância: quem recebeu pode responder; quem iniciou não.
     $continuation = new App\CMS\ConversationContinuation($db);
-    $initiator = $continuation->initiatorId($a, $b);
+    $initiator = $continuation->lastSenderId($a, $b) ?? $a;
     $respondent = $initiator === $a ? $b : $a;
     $socketsById = [$a => $socketA, $b => $socketB];
     // Heys anteriores deste ficheiro não devem contar para o intervalo de 30 s.
@@ -101,7 +101,7 @@ try {
     $gateway->onMessage($socketB, json_encode(['type' => 'location', 'latitude' => 38.80, 'longitude' => -9.14, 'accuracy' => 5]));
     $gateway->onMessage($socketsById[$initiator], json_encode(['type' => 'notify', 'destinatario_id' => $respondent]));
     same(App\CMS\ConversationContinuation::HEY_OUT_OF_RADIUS, $socketsById[$initiator]->last('notification_not_delivered')['message'] ?? null,
-        'Quem iniciou não envia Hey fora do raio');
+        'Quem enviou por último não envia Hey fora do raio');
     $gateway->onMessage($socketsById[$respondent], json_encode(['type' => 'notify', 'destinatario_id' => $initiator]));
     check($socketsById[$respondent]->last('notification_sent') !== null, 'Quem recebeu responde com Hey fora do raio');
     check($socketsById[$initiator]->last('notification') !== null, 'Hey de resposta entregue');

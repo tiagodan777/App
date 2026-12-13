@@ -1,22 +1,25 @@
-/* Cartão "continuar a conversa": quem iniciou decide se a conversa fica aberta à distância. */
+/* Cartão "continuar a conversa": quem iniciou decide se a conversa fica aberta à distância.
+ * O cartão vem no HTML do chat ou aparece em tempo real quando chega um Hey ou mensagem
+ * da outra pessoa com o chat aberto (pedido a ?api=continuation). */
 (function (window, document) {
     'use strict';
 
     window.desativarContinuacaoMargot?.();
 
-    const card = document.getElementById('chat-continuacao');
-    if (!card) return;
+    const page = document.getElementById('chat-pagina');
+    const form = document.getElementById('chat-form');
+    if (!page || !form) return;
 
-    const question = card.querySelector('.chat-continuacao-pergunta');
-    const confirm = card.querySelector('.chat-continuacao-confirmar');
-    const done = card.querySelector('.chat-continuacao-feito');
-    const error = card.querySelector('.chat-continuacao-erro');
-    const url = new URL(card.dataset.continuacaoUrl, window.location.href).href;
+    const otherId = String(page.dataset.outroId || '');
+    const url = new URL(form.getAttribute('action'), window.location.href).href;
     const t = (text) => window.MargotI18n?.t?.(text) || text;
     const events = new AbortController();
     const timers = new Set();
     let alive = true;
+    let card = null;
     let busy = false;
+    let refreshing = false;
+    let refreshTimer = 0;
 
     const later = (callback, delay) => {
         const id = window.setTimeout(() => {
@@ -24,20 +27,26 @@
             if (alive) callback();
         }, delay);
         timers.add(id);
+        return id;
     };
 
-    function show(part) {
-        question.hidden = part !== question;
-        confirm.hidden = part !== confirm;
-        done.hidden = part !== done;
-        error.hidden = true;
-        part.querySelector('button')?.focus({ preventScroll: true });
+    const part = (name) => card?.querySelector('.chat-continuacao-' + name);
+
+    function show(name) {
+        ['pergunta', 'confirmar', 'feito'].forEach((item) => { part(item).hidden = item !== name; });
+        part('erro').hidden = true;
+        part(name).querySelector('button')?.focus({ preventScroll: true });
     }
 
     function leave(delay) {
+        const leaving = card;
+        if (!leaving) return;
         later(() => {
-            card.classList.add('a-sair');
-            later(() => card.remove(), 280);
+            leaving.classList.add('a-sair');
+            later(() => {
+                leaving.remove();
+                if (card === leaving) card = null;
+            }, 280);
         }, delay);
     }
 
@@ -68,38 +77,97 @@
     }
 
     async function run(action) {
-        if (busy) return;
+        if (busy || !card) return;
         busy = true;
-        card.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+        const current = card;
+        current.querySelectorAll('button').forEach((button) => { button.disabled = true; });
         try {
             await decide(action);
-            if (!alive) return;
+            if (!alive || card !== current) return;
             if (action === 'continue_accept') {
-                show(done);
-                window.MargotI18n?.translate?.(done);
+                show('feito');
+                window.MargotI18n?.translate?.(part('feito'));
                 leave(1800);
             } else {
                 leave(0);
             }
         } catch (failure) {
-            if (!alive || failure.name === 'AbortError') return;
-            error.textContent = t(failure.message);
-            error.hidden = false;
+            if (!alive || failure.name === 'AbortError' || card !== current) return;
+            part('erro').textContent = t(failure.message);
+            part('erro').hidden = false;
         } finally {
             busy = false;
-            card.querySelectorAll('button').forEach((button) => { button.disabled = false; });
+            current.querySelectorAll('button').forEach((button) => { button.disabled = false; });
         }
     }
 
-    card.addEventListener('click', (event) => {
-        const button = event.target.closest('[data-continuacao]');
-        if (!button || !card.contains(button)) return;
-        const choice = button.dataset.continuacao;
-        if (choice === 'aceitar') run('continue_accept');
-        else if (choice === 'recusar') show(confirm);
-        else if (choice === 'voltar') show(question);
-        else if (choice === 'confirmar-recusa') run('continue_decline');
-    }, { signal: events.signal });
+    function attach(element) {
+        card = element;
+        card.addEventListener('click', (event) => {
+            const button = event.target.closest('[data-continuacao]');
+            if (!button || !card || !card.contains(button)) return;
+            const choice = button.dataset.continuacao;
+            if (choice === 'aceitar') run('continue_accept');
+            else if (choice === 'recusar') show('confirmar');
+            else if (choice === 'voltar') show('pergunta');
+            else if (choice === 'confirmar-recusa') run('continue_decline');
+        }, { signal: events.signal });
+    }
+
+    async function refresh() {
+        if (!alive || card || refreshing || document.hidden) return;
+        refreshing = true;
+        try {
+            const address = new URL(url);
+            address.searchParams.set('api', 'continuation');
+            const response = await fetch(address.href, {
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                signal: events.signal
+            });
+            const data = response.ok ? await response.json() : null;
+            if (!alive || card || !data || data.pending !== true || typeof data.html !== 'string') return;
+            const template = document.createElement('template');
+            template.innerHTML = data.html.trim();
+            const element = template.content.querySelector('#chat-continuacao');
+            if (!element || !form.isConnected) return;
+            form.before(element);
+            window.MargotI18n?.translate?.(element);
+            attach(element);
+        } catch (failure) {
+            // Sem rede, o cartão aparece da próxima vez que o chat for aberto.
+        } finally {
+            refreshing = false;
+        }
+    }
+
+    function scheduleRefresh() {
+        window.clearTimeout(refreshTimer);
+        refreshTimer = later(refresh, 400);
+    }
+
+    const fromOther = (id) => otherId !== '' && String(id || '') === otherId;
+    const on = (target, type, handler) => target.addEventListener(type, handler, { signal: events.signal });
+
+    on(window, 'app:chat-message', (event) => {
+        if (fromOther(event.detail?.message?.emissor_id)) scheduleRefresh();
+    });
+    on(window, 'app:hey-recebido', (event) => {
+        if (fromOther(event.detail?.from_member_id)) scheduleRefresh();
+    });
+    on(window, 'app:chat-push-recebido', (event) => {
+        if (fromOther(event.detail?.from_member_id)) scheduleRefresh();
+    });
+    on(document, 'visibilitychange', () => {
+        if (!document.hidden) scheduleRefresh();
+    });
+    // Ligados por outro caminho (conectar): o pedido deixa de fazer sentido.
+    on(window, 'app:connection-created', (event) => {
+        if (card && !busy && fromOther(event.detail?.other_member_id)) leave(0);
+    });
+
+    const existing = document.getElementById('chat-continuacao');
+    if (existing) attach(existing);
 
     function destroy() {
         if (!alive) return;
@@ -111,6 +179,6 @@
     }
 
     window.desativarContinuacaoMargot = destroy;
-    document.addEventListener('margot:page-leave', destroy, { signal: events.signal });
-    window.addEventListener('pagehide', destroy, { signal: events.signal });
+    on(document, 'margot:page-leave', destroy);
+    on(window, 'pagehide', destroy);
 })(window, document);

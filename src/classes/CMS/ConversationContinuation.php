@@ -9,10 +9,12 @@ use Throwable;
 /**
  * Regras de proximidade para mensagens e Heys entre pessoas que não estão ligadas.
  *
- * - Quem inicia (enviou o primeiro Hey ou mensagem) só envia dentro do raio, no máximo
- *   2 mensagens e 2 Heys até a outra pessoa responder.
- * - Quem recebeu pode responder fora do raio. O primeiro envio cria um pedido "pendente";
- *   até quem iniciou decidir, pode enviar no máximo 2 mensagens e 2 Heys à distância.
+ * - Dentro do raio: até haver resposta, no máximo 2 mensagens e 2 Heys.
+ * - Fora do raio, só quem recebeu o último Hey ou mensagem pode responder. O primeiro envio
+ *   cria um pedido "pendente"; até a outra pessoa decidir, quem pediu envia no máximo
+ *   2 mensagens e 2 Heys à distância. Conta o último contacto e não o primeiro de sempre,
+ *   porque um par pode ter conversas antigas (ou mensagens apagadas).
+ * - Quem tem um pedido por decidir não envia à distância: decide no cartão.
  * - Aceitar cria uma ligação (o mesmo efeito do "conectar"). Recusar não bloqueia nada:
  *   voltam a valer as regras normais, e um envio dentro do raio apaga a recusa.
  *
@@ -28,6 +30,7 @@ final class ConversationContinuation {
     public const HEY_LIMIT = 'Já enviaste dois Heys. Quando a outra pessoa responder, podes continuar.';
     public const MESSAGE_WAITING = 'Já enviaste duas mensagens. Podes continuar quando a outra pessoa aceitar ou quando voltarem a estar perto.';
     public const HEY_WAITING = 'Já enviaste dois Heys. Podes continuar quando a outra pessoa aceitar ou quando voltarem a estar perto.';
+    public const DECIDE_FIRST = 'Esta pessoa quer continuar a conversa à distância. Aceita o pedido no chat para poderem continuar.';
 
     /** @var array<int, bool> */
     private static array $available = [];
@@ -64,16 +67,24 @@ final class ConversationContinuation {
             }
             return $this->allow();
         }
-        if (!self::available($this->db) || $this->initiatorId($senderId, $recipientId) !== $recipientId) {
-            return $this->deny(403, 'out_of_radius', $hey ? self::HEY_OUT_OF_RADIUS : self::MESSAGE_OUT_OF_RADIUS);
-        }
+        $outOfRadius = $this->deny(403, 'out_of_radius', $hey ? self::HEY_OUT_OF_RADIUS : self::MESSAGE_OUT_OF_RADIUS);
+        if (!self::available($this->db)) return $outOfRadius;
         $row = $this->row($senderId, $recipientId);
         if ($row !== null && $row['estado'] === 'recusada') {
             return $this->deny(403, 'declined', self::DECLINED);
         }
-        if ($row !== null && $row['estado'] === 'pendente' && $row['pedido_por_id'] === $senderId
-            && (int) $row[$hey ? 'heys_enviados' : 'mensagens_enviadas'] >= self::LIMIT) {
-            return $this->deny(429, 'waiting', $hey ? self::HEY_WAITING : self::MESSAGE_WAITING);
+        if ($row !== null && $row['estado'] === 'pendente') {
+            if ($row['pedido_por_id'] !== $senderId) {
+                return $this->deny(403, 'decide_first', self::DECIDE_FIRST);
+            }
+            if ((int) $row[$hey ? 'heys_enviados' : 'mensagens_enviadas'] >= self::LIMIT) {
+                return $this->deny(429, 'waiting', $hey ? self::HEY_WAITING : self::MESSAGE_WAITING);
+            }
+            return $this->allow();
+        }
+        // Sem pedido em curso: só responde quem recebeu o último contacto.
+        if ($this->lastSenderId($senderId, $recipientId) !== $recipientId) {
+            return $outOfRadius;
         }
         return $this->allow();
     }
@@ -145,23 +156,23 @@ final class ConversationContinuation {
         return $statement->rowCount() > 0;
     }
 
-    /** Quem enviou o primeiro Hey ou mensagem do par; null se ainda não houve contacto. */
-    public function initiatorId(string $firstId, string $secondId): ?string {
+    /** Quem enviou o último Hey ou mensagem do par; null se ainda não houve contacto. */
+    public function lastSenderId(string $firstId, string $secondId): ?string {
         $params = ['a1' => $firstId, 'b1' => $secondId, 'b2' => $secondId, 'a2' => $firstId];
         $pairSql = '( emissor_id = :a1 AND destinatario_id = :b1 ) OR ( emissor_id = :b2 AND destinatario_id = :a2 )';
-        $first = null;
+        $last = null;
         foreach ([
-            "SELECT emissor_id, criada_em FROM mensagens_chat WHERE {$pairSql} ORDER BY criada_em, id LIMIT 1",
-            "SELECT emissor_id, criada_em FROM notificacao WHERE tipo = 'hey' AND ( {$pairSql} ) ORDER BY criada_em, id LIMIT 1"
+            "SELECT emissor_id, criada_em FROM mensagens_chat WHERE {$pairSql} ORDER BY criada_em DESC, id DESC LIMIT 1",
+            "SELECT emissor_id, criada_em FROM notificacao WHERE tipo = 'hey' AND ( {$pairSql} ) ORDER BY criada_em DESC, id DESC LIMIT 1"
         ] as $sql) {
             $statement = $this->db->prepare($sql);
             $statement->execute($params);
             $row = $statement->fetch(PDO::FETCH_ASSOC);
-            if ($row && ($first === null || strcmp((string) $row['criada_em'], (string) $first['criada_em']) < 0)) {
-                $first = $row;
+            if ($row && ($last === null || strcmp((string) $row['criada_em'], (string) $last['criada_em']) > 0)) {
+                $last = $row;
             }
         }
-        return $first === null ? null : (string) $first['emissor_id'];
+        return $last === null ? null : (string) $last['emissor_id'];
     }
 
     private function hasReceived(string $memberId, string $otherId): bool {

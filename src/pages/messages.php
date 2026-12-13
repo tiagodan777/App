@@ -104,6 +104,29 @@ try {
             conversaIndisponivel($twig, $json);
         }
 
+        // Estado do cartão "continuar a conversa", pedido pelo chat aberto quando chega um
+        // Hey ou mensagem da outra pessoa (o cartão aparece sem sair e voltar a entrar).
+        if ($api === 'continuation') {
+            $pendente = false;
+            if (!$ligados) {
+                try {
+                    $pendente = $continuation->pendingFor($membroId, $outroId);
+                } catch (Throwable $erro) {
+                    error_log('[continuation] ' . $erro->getMessage());
+                }
+            }
+            $outro = $pendente ? $messages->memberPreview($outroId) : false;
+            header('Cache-Control: private, no-store');
+            json_response([
+                'success' => true,
+                'pending' => (bool) $outro,
+                'html' => $outro ? $twig->render('partials/chat-continuation.html', [
+                    'continuacao_pendente' => true,
+                    'outro' => $outro
+                ]) : ''
+            ]);
+        }
+
         if ($api === 'history') {
             json_response([
                 'success' => true,
@@ -130,12 +153,14 @@ try {
             $messages->markRead($membroId, $outroId);
         }
 
-        // Cartão "continuar a conversa": só para quem iniciou, com pedido pendente e já fora do raio.
+        // Cartão "continuar a conversa": para quem iniciou, enquanto houver um pedido pendente.
+        // O pedido só nasce quando a outra pessoa respondeu fora do raio. Não se volta a medir
+        // a distância aqui: cada telemóvel pode ver o outro de forma diferente, e esconder o
+        // cartão deixava quem respondeu bloqueado à espera de uma decisão que nunca aparecia.
         $continuacaoPendente = false;
         if (!$ligados) {
             try {
-                $continuacaoPendente = $continuation->pendingFor($membroId, $outroId)
-                    && !$cms->getProfileAccess()->hasProximityPass($membroId, $outroId);
+                $continuacaoPendente = $continuation->pendingFor($membroId, $outroId);
             } catch (Throwable $erro) {
                 error_log('[continuation] ' . $erro->getMessage());
             }
