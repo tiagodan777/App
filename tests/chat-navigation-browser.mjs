@@ -107,13 +107,27 @@ const browser = await engine.launch({ headless: true, ...(process.env.MARGOT_BRO
 const errors = [];
 let checks = 0;
 async function check(name, fn) { await fn(); checks++; console.log(`PASS ${name}`); }
-async function fresh(options = {}) {
+async function fresh({ keyboard = false, ...options } = {}) {
   delay = 0;
   assetDelay = 0;
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, ...options });
   await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   const page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
+  // iOS nativo com teclado por cima do WebView (resize: none), só no chat.
+  if (keyboard) await page.addInitScript(() => {
+    window.keyboardListeners = {};
+    const Keyboard = {
+      addListener(name, callback) {
+        (keyboardListeners[name] ||= []).push(callback);
+        return Promise.resolve({ remove() {} });
+      },
+      setScroll: () => Promise.resolve(),
+      setAccessoryBarVisible: () => Promise.resolve()
+    };
+    window.fireKeyboard = (name, height) => keyboardListeners[name]?.forEach(cb => cb({ keyboardHeight: height }));
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'ios', isPluginAvailable: name => name === 'Keyboard', Plugins: { Keyboard } };
+  });
   await page.addInitScript(() => {
     window.motionLog = [];
     window.openingLog = [];
@@ -281,6 +295,28 @@ try {
     await page.evaluate(() => history.back());
     await settled(page, '/messages');
     assert.equal(await page.evaluate(() => history.state.margotPosition), 0);
+  });
+  await check('chat -> profile slides forward; going back slides back without the list motion', async () => {
+    await open(page);
+    await page.evaluate(() => {
+      window.directions = [];
+      new MutationObserver(() => {
+        const value = document.documentElement.getAttribute('data-margot-navigation');
+        if (value) directions.push(value);
+      }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-margot-navigation'] });
+    });
+    await page.locator('.chat-pessoa').evaluate(e => e.click());
+    await settled(page, '/profile/1');
+    assert.deepEqual(await page.evaluate(() => directions), ['forward']);
+    const count = await page.evaluate(() => motionLog.length);
+    await page.evaluate(() => history.back());
+    await settled(page, '/messages/1');
+    assert.deepEqual(await page.evaluate(() => directions), ['forward', 'back']);
+    // O chat não volta a entrar pela direita sobre a lista.
+    assert.equal(await page.evaluate(() => motionLog.length), count);
+    assert.equal(await page.locator('#chat-pagina').count(), 1);
+    await page.evaluate(() => history.back());
+    await settled(page, '/messages');
   });
   await check('vertical scroll, message bubbles and composer do not dismiss the chat', async () => {
     await open(page);
@@ -518,7 +554,8 @@ try {
         observer.disconnect();
         return samples;
       });
-      assert.ok(positions.length > 3, 'keyboard height interpolates');
+      // A altura muda de uma vez; a subida é feita com transform (sem layout por frame).
+      assert.ok(positions.length >= 1 && positions.length <= 2, 'keyboard height changes once');
       assert.equal(positions.at(-1)[0], 844 - 310 - 70 - 65);
       positions.forEach(([height, gap, videoHeight], i) => {
         assert.ok(!i || height <= positions[i - 1][0], 'no reversal');
@@ -556,6 +593,38 @@ try {
     await settled(page, '/messages/1');
     assert.equal(await page.locator('#margot-page-loading').isVisible(), false);
     assert.equal(await page.locator('[data-margot-pagina]').evaluate(e => e.inert), false);
+  });
+  await page.context().close();
+  page = await fresh({ keyboard: true });
+  await check('iOS keyboard: final size at once, messages and composer slide with transform only', async () => {
+    await open(page);
+    const composer = page.locator('#chat-pagina .chat-form');
+    const startTop = await composer.evaluate(e => e.getBoundingClientRect().top);
+    await page.evaluate(() => fireKeyboard('keyboardWillShow', 300));
+    const state = await page.evaluate(() => {
+      const chat = document.getElementById('chat-pagina');
+      const form = chat.querySelector('.chat-form');
+      return {
+        height: chat.style.height,
+        transition: getComputedStyle(chat).transitionProperty,
+        visualTop: form.getBoundingClientRect().top,
+        animations: [form, document.getElementById('chat-mensagens-conteudo')].map(e => e.getAnimations().length)
+      };
+    });
+    assert.equal(state.height, '544px');
+    assert.ok(!/height/.test(state.transition), 'height is not animated');
+    assert.deepEqual(state.animations, [1, 1]);
+    // No primeiro frame a caixa de escrever continua onde estava e sobe com o teclado.
+    assert.ok(Math.abs(state.visualTop - startTop) < 2, `composer starts in place (${state.visualTop} vs ${startTop})`);
+    await page.waitForTimeout(400);
+    const end = await composer.evaluate(e => e.getBoundingClientRect().bottom);
+    assert.ok(Math.abs(end - 544) < 2, 'composer ends on top of the keyboard');
+    const list = page.locator('#chat-mensagens');
+    assert.ok(await list.evaluate(e => Math.abs(e.scrollHeight - e.clientHeight - e.scrollTop) < 2), 'last message stays visible');
+    await page.evaluate(() => fireKeyboard('keyboardWillHide', 0));
+    assert.equal(await page.locator('#chat-pagina').evaluate(e => e.style.height), '844px');
+    await page.waitForTimeout(400);
+    assert.ok(Math.abs(await composer.evaluate(e => e.getBoundingClientRect().bottom) - 844) < 2);
   });
   await page.context().close();
   page = await fresh({ reducedMotion: 'reduce' });

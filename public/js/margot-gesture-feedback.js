@@ -463,11 +463,11 @@
     progress(current.dx);
   }
 
-  // Mola como a do iOS (resposta ~0,4 s, quase sem ressalto). Continua a
+  // Mola como a do iOS (resposta ~0,26 s, sem ressalto nem cauda lenta). Continua a
   // velocidade do dedo e move o chat, a lista e as linhas no mesmo frame.
   function spring(current, destination, velocity) {
-    const stiffness = (2 * Math.PI / 0.4) ** 2;
-    const damping = 4 * Math.PI * 0.92 / 0.4;
+    const stiffness = (2 * Math.PI / 0.26) ** 2;
+    const damping = 4 * Math.PI / 0.26;
     let x = current.dx;
     let v = Math.max(-6000, Math.min(6000, velocity || 0));
     let last = performance.now();
@@ -487,8 +487,8 @@
         left -= dt;
       }
       const settled =
-        (Math.abs(x - destination) < 0.5 && Math.abs(v) < 30) ||
-        now - started > 900;
+        (Math.abs(x - destination) < 2 && Math.abs(v) < 150) ||
+        now - started > 600;
       position(current, settled ? destination : x);
       if (settled) {
         done();
@@ -753,9 +753,13 @@
     previewMessages,
     restoreMessages() { opening?.restore?.(); },
     stopOpening,
+    // Só lista <-> chat. Chat <-> perfil usa a animação lateral normal: aqui o
+    // chat entraria pela direita sobre uma imagem antiga da lista.
     handles(page) {
-      return Boolean(page.querySelector('#chat-pagina') ||
-        (document.getElementById('chat-pagina') && page.querySelector('#conversas-lista')));
+      return Boolean(
+        (page.querySelector('#chat-pagina') && document.getElementById('conversas-lista')) ||
+        (document.getElementById('chat-pagina') && page.querySelector('#conversas-lista'))
+      );
     },
     async transition(render, page) {
       transitioning = true;

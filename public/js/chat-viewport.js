@@ -43,10 +43,24 @@ window.MargotChatViewport = function (page, list, content) {
 
     function schedule() {
         if (!alive || frame) return;
-        frame = requestAnimationFrame(update);
+        frame = requestAnimationFrame(() => update());
     }
 
-    function update() {
+    // Teclado do iOS: o tamanho final entra logo e só se anima transform.
+    // Animar a altura recalculava o layout das mensagens em cada frame.
+    const slideTiming = { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' };
+    let slides = [];
+
+    function slide(from) {
+        if (reduced || !composer?.animate || Math.abs(from) < 1) return;
+        const frames = [
+            { transform: `translate3d(0,${from.toFixed(1)}px,0)` },
+            { transform: 'translate3d(0,0,0)' }
+        ];
+        slides = [content.animate(frames, slideTiming), composer.animate(frames, slideTiming)];
+    }
+
+    function update(animated = false) {
         frame = 0;
         if (!alive) return;
 
@@ -54,10 +68,17 @@ window.MargotChatViewport = function (page, list, content) {
         const top = visual?.offsetTop || 0;
 
         if (overlay) {
-            // O WebView fica inteiro. A guia nativa mudaria a altura de uma
-            // só vez, enquanto o CSS ainda estivesse a animar a área segura.
+            // O WebView fica inteiro: a página encolhe para cima do teclado.
+            // A posição visível antes da mudança já inclui um deslize a meio.
+            const before = animated && composer ? composer.getBoundingClientRect().top : 0;
+            slides.forEach((animation) => animation.cancel());
+            slides = [];
             page.style.height = Math.max(0, fullHeight - keyboardHeight) + 'px';
             page.style.top = '0px';
+            page.classList.toggle('chat-keyboard-open', keyboardHeight > 0);
+            alignBottom();
+            if (animated && composer) slide(before - composer.getBoundingClientRect().top);
+            return;
         } else {
             if (keyboardPhase === 'closed') fullHeight = Math.max(window.innerHeight, visible);
             // No Android com resize o viewport já exclui a área do teclado.
@@ -207,7 +228,7 @@ window.MargotChatViewport = function (page, list, content) {
                     keyboardHeight = show ? Number(info?.keyboardHeight) || keyboardHeight : 0;
                     if (overlay) {
                         cancelAnimationFrame(frame);
-                        update();
+                        update(phase === 'opening' || phase === 'closing');
                     } else {
                         schedule();
                     }
@@ -223,11 +244,6 @@ window.MargotChatViewport = function (page, list, content) {
     }
 
     reveal();
-    if (overlay && !reduced) {
-        const timing = '250ms cubic-bezier(.2,.7,.2,1)';
-        page.style.transition = 'height ' + timing;
-        if (composer) composer.style.transition = 'padding-bottom ' + timing;
-    }
 
     return {
         insert,

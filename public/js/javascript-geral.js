@@ -36,7 +36,13 @@
             await window.MargotChatMotion.transition(renderizar, pagina);
             return;
         }
-        var reduzir = window.matchMedia('(prefers-reduced-motion: reduce)').matches || /^\/messages(?:\/|$)/.test(caminhoNormalizado(urlEmNavegacao || urlRenderizada)) || /^\/messages(?:\/|$)/.test(caminhoNormalizado(urlRenderizada));
+        var destino = caminhoNormalizado(urlEmNavegacao || urlRenderizada);
+        var origem = caminhoNormalizado(urlRenderizada);
+        // Chat <-> perfil desliza para o lado; o resto de /messages fica sem animação.
+        var chatPerfil = (/^\/messages\/[^/]+/.test(origem) && /^\/profile\//.test(destino)) ||
+            (/^\/profile\//.test(origem) && /^\/messages\/[^/]+/.test(destino));
+        var reduzir = window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+            (!chatPerfil && (/^\/messages(?:\/|$)/.test(destino) || /^\/messages(?:\/|$)/.test(origem)));
         if (semAnimacao === true || reduzir || document.hidden) {
             await renderizar();
             return;
