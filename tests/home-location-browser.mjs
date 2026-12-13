@@ -221,6 +221,29 @@ try {
   }
 
   {
+    // Como na app: abre no início e chega às Definições pela navegação interna, sem recarregar scripts.
+    reset({ ask: false });
+    const context = await browser.newContext({ viewport: { width: 390, height: 900 } });
+    const tab = await context.newPage();
+    await tab.goto(base + '/');
+    await tab.waitForTimeout(500);
+    await tab.evaluate((html) => {
+      const main = document.createElement('main');
+      main.innerHTML = html;
+      document.getElementById('gridCanvas').replaceWith(main);
+      document.dispatchEvent(new CustomEvent('margot:page-ready'));
+    }, homeSection);
+    const section = tab.locator('[data-home-settings]');
+    await section.waitFor();
+    assert.equal(await section.locator('[data-home-state]').innerText(), 'Ainda não definiste a tua casa.');
+    await section.locator('[data-home-test]').click();
+    await tab.waitForFunction(() => document.querySelector('[data-home-message]').textContent.startsWith('Fecha a app'));
+    assert.equal(requests.filter(r => r.action === 'test_push').length, 1, 'Um só pedido, sem ligações duplicadas');
+    await context.close();
+    pass('Definições abertas pela navegação interna da app');
+  }
+
+  {
     reset({ ask: false });
     const context = await browser.newContext({ viewport: { width: 390, height: 900 } });
     const tab = await context.newPage();

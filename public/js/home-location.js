@@ -183,9 +183,13 @@
 
     // ---------- Definições ----------
 
+    var renderSettings = null;
+
+    // A app troca de página sem recarregar: a secção é ligada sempre que aparece uma página nova.
     function initSettings() {
         var section = document.querySelector('[data-home-settings]');
-        if (!section) return;
+        if (!section || section.dataset.homeReady === '1') return;
+        section.dataset.homeReady = '1';
         var state = section.querySelector('[data-home-state]');
         var save = section.querySelector('[data-home-save]');
         var remove = section.querySelector('[data-home-delete]');
@@ -256,9 +260,15 @@
                 'Fecha a app: as duas notificações chegam daqui a uns segundos, em silêncio.',
                 'Close the app: both notifications will arrive in a few seconds, silently.'));
         });
-        window.addEventListener(EVENT, function (event) { render(event.detail); });
+        renderSettings = function (home) {
+            if (section.isConnected) render(home);
+        };
         if (status) render(status);
     }
+
+    window.addEventListener(EVENT, function (event) {
+        if (renderSettings) renderSettings(event.detail);
+    });
 
     window.MargotHome = {
         current: function () { return status && Object.assign({}, status); },
@@ -271,6 +281,10 @@
         if (!member) return;
         initSettings();
         refresh().then(maybeShowPopup);
+        document.addEventListener('margot:page-ready', function () {
+            initSettings();
+            refresh().then(maybeShowPopup);
+        });
         document.addEventListener('visibilitychange', function () {
             if (document.visibilityState === 'visible') refresh().then(maybeShowPopup);
         });
