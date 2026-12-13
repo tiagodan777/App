@@ -599,16 +599,33 @@ try {
   await check('iOS keyboard: final size at once, messages and composer slide with transform only', async () => {
     await open(page);
     const composer = page.locator('#chat-pagina .chat-form');
+    // Conversa longa, presa ao fim: é aqui que as últimas mensagens desapareciam.
+    await page.evaluate(() => {
+      const content = document.getElementById('chat-mensagens-conteudo');
+      for (let i = 0; i < 30; i++) {
+        content.insertAdjacentHTML('beforeend', `<article class="chat-mensagem"><div class="chat-balao">Extra ${i}</div></article>`);
+      }
+      const list = document.getElementById('chat-mensagens');
+      list.scrollTop = list.scrollHeight;
+    });
+    await page.waitForTimeout(50);
     const startTop = await composer.evaluate(e => e.getBoundingClientRect().top);
-    await page.evaluate(() => fireKeyboard('keyboardWillShow', 300));
+    const lastBefore = await page.evaluate(() => document.querySelector('#chat-mensagens-conteudo > :last-child').getBoundingClientRect().bottom);
     const state = await page.evaluate(() => {
+      fireKeyboard('keyboardWillShow', 300);
       const chat = document.getElementById('chat-pagina');
       const form = chat.querySelector('.chat-form');
       return {
         height: chat.style.height,
         transition: getComputedStyle(chat).transitionProperty,
         visualTop: form.getBoundingClientRect().top,
-        animations: [form, document.getElementById('chat-mensagens-conteudo')].map(e => e.getAnimations().length)
+        animations: [form, document.getElementById('chat-mensagens')].map(e => e.getAnimations().length),
+        // A última mensagem tem de continuar visível logo acima da caixa de escrever.
+        last: (() => {
+          const list = document.getElementById('chat-mensagens').getBoundingClientRect();
+          const last = document.querySelector('#chat-mensagens-conteudo > :last-child').getBoundingClientRect();
+          return { bottom: last.bottom, clipBottom: list.bottom, top: form.getBoundingClientRect().top };
+        })()
       };
     });
     assert.equal(state.height, '544px');
@@ -616,6 +633,10 @@ try {
     assert.deepEqual(state.animations, [1, 1]);
     // No primeiro frame a caixa de escrever continua onde estava e sobe com o teclado.
     assert.ok(Math.abs(state.visualTop - startTop) < 2, `composer starts in place (${state.visualTop} vs ${startTop})`);
+    assert.ok(state.last.bottom <= state.last.clipBottom + 1, 'last message is not clipped by the list ' + JSON.stringify(state.last));
+    assert.ok(Math.abs(state.last.bottom - lastBefore) < 2, 'messages do not jump when the keyboard starts ' + JSON.stringify(state.last));
+    const header = await page.locator('.chat-cabecalho').evaluate(e => e.getBoundingClientRect().bottom);
+    assert.ok(await page.locator('#chat-mensagens').evaluate((e, h) => e.getBoundingClientRect().top <= h + 1, header), 'no gap under the header');
     await page.waitForTimeout(400);
     const end = await composer.evaluate(e => e.getBoundingClientRect().bottom);
     assert.ok(Math.abs(end - 544) < 2, 'composer ends on top of the keyboard');

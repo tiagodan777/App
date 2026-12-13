@@ -85,6 +85,12 @@ body:has(#chat-pagina) #abrir-heys {
     gap: 10px;
     color: #18181c;
     text-decoration: none;
+    /* Sem a marca cinzenta de link nem o menu de pressão longa do iOS. */
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    outline: none;
 }
 
 .chat-pessoa > img {
@@ -93,6 +99,13 @@ body:has(#chat-pagina) #abrir-heys {
     border-radius: 50%;
     object-fit: cover;
     background: #eee;
+    transition: transform 160ms cubic-bezier(.2,.8,.2,1);
+}
+
+/* Ao tocar, a foto encolhe um pouco e o perfil abre logo a seguir. */
+.chat-pessoa:active > img {
+    transform: scale(0.9);
+    transition-duration: 80ms;
 }
 
 .chat-pessoa > span {

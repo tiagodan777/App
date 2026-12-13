@@ -51,13 +51,32 @@ window.MargotChatViewport = function (page, list, content) {
     const slideTiming = { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' };
     let slides = [];
 
+    function endSlide() {
+        slides.forEach((animation) => animation.cancel());
+        slides = [];
+        if (list.style.marginTop) {
+            list.style.removeProperty('margin-top');
+            alignBottom();
+        }
+    }
+
+    // Desliza a lista inteira (não o conteúdo dentro dela): se fosse o conteúdo,
+    // as últimas mensagens ficavam cortadas pelo fundo da lista já encolhida.
+    // Ao abrir, a lista estica-se por baixo do cabeçalho durante o deslize,
+    // para o topo não abrir um vazio.
     function slide(from) {
         if (reduced || !composer?.animate || Math.abs(from) < 1) return;
+        if (from > 0) {
+            list.style.marginTop = -from.toFixed(1) + 'px';
+            alignBottom();
+        }
         const frames = [
             { transform: `translate3d(0,${from.toFixed(1)}px,0)` },
             { transform: 'translate3d(0,0,0)' }
         ];
-        slides = [content.animate(frames, slideTiming), composer.animate(frames, slideTiming)];
+        const own = [list.animate(frames, slideTiming), composer.animate(frames, slideTiming)];
+        slides = own;
+        own[0].finished.then(() => { if (slides === own) endSlide(); }).catch(() => {});
     }
 
     function update(animated = false) {
@@ -71,8 +90,7 @@ window.MargotChatViewport = function (page, list, content) {
             // O WebView fica inteiro: a página encolhe para cima do teclado.
             // A posição visível antes da mudança já inclui um deslize a meio.
             const before = animated && composer ? composer.getBoundingClientRect().top : 0;
-            slides.forEach((animation) => animation.cancel());
-            slides = [];
+            endSlide();
             page.style.height = Math.max(0, fullHeight - keyboardHeight) + 'px';
             page.style.top = '0px';
             page.classList.toggle('chat-keyboard-open', keyboardHeight > 0);

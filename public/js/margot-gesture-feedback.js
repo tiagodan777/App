@@ -463,11 +463,11 @@
     progress(current.dx);
   }
 
-  // Mola como a do iOS (resposta ~0,26 s, sem ressalto nem cauda lenta). Continua a
+  // Mola como a do iOS (resposta ~0,22 s, sem ressalto nem cauda lenta). Continua a
   // velocidade do dedo e move o chat, a lista e as linhas no mesmo frame.
   function spring(current, destination, velocity) {
-    const stiffness = (2 * Math.PI / 0.26) ** 2;
-    const damping = 4 * Math.PI / 0.26;
+    const stiffness = (2 * Math.PI / 0.22) ** 2;
+    const damping = 4 * Math.PI / 0.22;
     let x = current.dx;
     let v = Math.max(-6000, Math.min(6000, velocity || 0));
     let last = performance.now();
