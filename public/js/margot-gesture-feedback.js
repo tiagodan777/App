@@ -8,6 +8,7 @@
   let owner = '';
   let gesture = null;
   let layer = null;
+  let parallax = null;
   let motion = null;
   let entering = false;
   let opening = null;
@@ -347,7 +348,12 @@
       'pointer-events:none;z-index:1040;' +
       'background:var(--mensagens-fundo,#fbfafc)';
 
-    layer.append(snapshot);
+    // Sombra por cima da lista, como no iOS: escura por baixo do chat, some ao voltar.
+    const shade = document.createElement('div');
+    shade.style.cssText =
+      'position:absolute;inset:0;pointer-events:none;background:#000;opacity:0';
+
+    layer.append(snapshot, shade);
     document.body.append(layer);
 
     layer.querySelectorAll(
@@ -355,6 +361,40 @@
     ).forEach(node => {
       node.scrollTop = Number(node.dataset.previewScroll);
     });
+
+    // As conversas visíveis entram em cascata: cada linha atrasa-se um pouco mais.
+    const rows = [...snapshot.querySelectorAll('.conversa-item')]
+      .filter(row => row.style.visibility !== 'hidden')
+      .slice(0, 14)
+      .map((row, index) => {
+        // A mesma cópia pode ser mostrada várias vezes: guardar o transform original.
+        if (row.dataset.parallaxBase === undefined) {
+          row.dataset.parallaxBase = row.style.transform || '';
+        }
+        const base = row.dataset.parallaxBase;
+        row.style.willChange = 'transform';
+        return {
+          row,
+          base: !base || base === 'none' ? '' : base,
+          lag: Math.min(64, 10 + index * 6)
+        };
+      });
+
+    snapshot.style.willChange = 'transform';
+    parallax = { snapshot, shade, rows };
+  }
+
+  // p = 0: chat por cima de tudo; p = 1: lista no sítio e chat fora do ecrã.
+  function progress(x) {
+    if (!parallax) return;
+    const rest = 1 - Math.max(0, Math.min(1, x / innerWidth));
+    parallax.snapshot.style.transform =
+      `translate3d(${(-0.3 * innerWidth * rest).toFixed(2)}px,0,0)`;
+    parallax.shade.style.opacity = (0.16 * rest).toFixed(3);
+    for (const item of parallax.rows) {
+      item.row.style.transform =
+        `translate3d(${(-item.lag * rest).toFixed(2)}px,0,0) ${item.base}`;
+    }
   }
 
   function restore(current) {
@@ -382,6 +422,7 @@
 
     layer?.remove();
     layer = null;
+    parallax = null;
 
     document.body.classList.remove('margot-interactive-back');
   }
@@ -418,45 +459,77 @@
       current,
       current.dx
     );
+
+    progress(current.dx);
   }
 
-  async function animate(current, destination) {
-    if (document.hidden || reduced() || !current.chat.animate) {
+  // Mola como a do iOS (resposta ~0,4 s, quase sem ressalto). Continua a
+  // velocidade do dedo e move o chat, a lista e as linhas no mesmo frame.
+  function spring(current, destination, velocity) {
+    const stiffness = (2 * Math.PI / 0.4) ** 2;
+    const damping = 4 * Math.PI * 0.92 / 0.4;
+    let x = current.dx;
+    let v = Math.max(-6000, Math.min(6000, velocity || 0));
+    let last = performance.now();
+    const started = last;
+    let frame = 0;
+    let done;
+
+    const finished = new Promise(resolve => { done = resolve; });
+
+    const step = now => {
+      let left = Math.min(64, now - last) / 1000;
+      last = now;
+      while (left > 0) {
+        const dt = Math.min(left, 1 / 240);
+        v += (-stiffness * (x - destination) - damping * v) * dt;
+        x += v * dt;
+        left -= dt;
+      }
+      const settled =
+        (Math.abs(x - destination) < 0.5 && Math.abs(v) < 30) ||
+        now - started > 900;
+      position(current, settled ? destination : x);
+      if (settled) {
+        done();
+      } else {
+        frame = requestAnimationFrame(step);
+      }
+    };
+
+    frame = requestAnimationFrame(step);
+
+    return {
+      finished,
+      cancel() {
+        cancelAnimationFrame(frame);
+        done();
+      }
+    };
+  }
+
+  async function animate(current, destination, velocity = 0) {
+    if (document.hidden || reduced()) {
       position(current, destination);
       return;
     }
 
-    const animation = current.chat.animate(
-      [
-        {
-          transform: transform(current, current.dx)
-        },
-        {
-          transform: transform(current, destination)
-        }
-      ],
-      {
-        duration: 240,
-        easing: 'cubic-bezier(.22,.72,.2,1)',
-        fill: 'forwards'
-      }
-    );
+    const animation = spring(current, destination, velocity);
 
     motion = animation;
 
-    await animation.finished.catch(() => {});
-
-    if (gesture !== current) return;
-
-    position(current, destination);
-    animation.cancel();
+    await animation.finished;
 
     if (motion === animation) {
       motion = null;
     }
+
+    if (gesture !== current) return;
+
+    position(current, destination);
   }
 
-  async function finish(commit) {
+  async function finish(commit, velocity = 0) {
     const current = gesture;
 
     if (!current || current.ending) return;
@@ -469,7 +542,7 @@
     current.ending = true;
     current.committed = commit;
 
-    await animate(current, commit ? innerWidth : 0);
+    await animate(current, commit ? innerWidth : 0, velocity);
 
     if (gesture !== current) return;
 
@@ -647,7 +720,8 @@
       blockClickUntil = performance.now() + 700;
     }
 
-    void finish(commit);
+    // px/ms do gesto para px/s da mola.
+    void finish(commit, speed * 1000);
   }, {
     passive: false
   });

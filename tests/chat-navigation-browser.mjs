@@ -117,12 +117,27 @@ async function fresh(options = {}) {
   await page.addInitScript(() => {
     window.motionLog = [];
     window.openingLog = [];
+    window.listLog = [];
+    window.rowLog = [];
     const original = Element.prototype.animate;
     Element.prototype.animate = function (frames, options) {
-      if (this.id === 'chat-pagina') motionLog.push({ frames, options });
       if (this.hasAttribute('data-margot-chat-opening')) openingLog.push({ frames, options });
       return original.call(this, frames, options);
     };
+    // O chat move-se com uma mola frame a frame: registar cada posição nova.
+    new MutationObserver(records => {
+      for (const record of records) {
+        const node = record.target;
+        if (node.closest?.('[data-margot-back-preview]')) {
+          (node.matches('.conversa-item') ? rowLog : listLog).push(node.style.transform);
+          continue;
+        }
+        if (node.id !== 'chat-pagina' || !node.style.transform.includes('translate3d')) continue;
+        if (node.style.transform !== motionLog.at(-1)?.transform) {
+          motionLog.push({ transform: node.style.transform });
+        }
+      }
+    }).observe(document, { subtree: true, attributes: true, attributeFilter: ['style'] });
   });
   await page.goto(origin + '/messages');
   return page;
@@ -244,11 +259,20 @@ try {
   await check('a deliberate new tap opens chat, back button animates right', async () => {
     await open(page);
     const count = await page.evaluate(() => motionLog.length);
+    await page.evaluate(() => { listLog.length = 0; rowLog.length = 0; });
     await page.locator('[data-margot-voltar]').tap();
     await settled(page, '/messages');
-    const log = await page.evaluate(() => motionLog);
-    assert.equal(log.length, count + 1);
-    assert.match(log.at(-1).frames[1].transform, /390px/);
+    const log = (await page.evaluate(() => motionLog)).slice(count);
+    // Vários frames intermédios (mola), a terminar fora do ecrã à direita.
+    assert.ok(log.length >= 4, 'back animates over several frames');
+    assert.match(log.at(-1).transform, /translate3d\(390px/);
+    // A lista entra da esquerda (parallax) e as conversas também se movem.
+    const [all, rowMoves] = await page.evaluate(() => [listLog.slice(), rowLog.slice()]);
+    const lists = all.filter(value => value.includes('translate3d'));
+    const shift = value => Number(/translate3d\((-?[\d.]+)px/.exec(value)?.[1] ?? NaN);
+    assert.ok(shift(lists[0]) < -50, 'list starts to the left');
+    assert.ok(Math.abs(shift(lists.at(-1))) < 1, 'list ends in place');
+    assert.ok(rowMoves.some(value => shift(value) < -5), 'rows trail behind the list');
     assert.equal(await page.evaluate(() => history.state.margotPosition), 0);
   });
   await check('browser forward/back preserves route and history without duplicate list entries', async () => {
@@ -537,9 +561,12 @@ try {
   page = await fresh({ reducedMotion: 'reduce' });
   await check('reduced motion avoids entry/exit animations while preserving navigation', async () => {
     await open(page);
+    // Sem animação: cada mudança é no máximo um salto direto para a posição final.
+    assert.ok(await page.evaluate(() => motionLog.length) <= 2);
+    await page.evaluate(() => { motionLog.length = 0; });
     await page.locator('[data-margot-voltar]').tap();
     await settled(page, '/messages');
-    assert.equal(await page.evaluate(() => motionLog.length), 0);
+    assert.ok(await page.evaluate(() => motionLog.length) <= 1);
   });
   assert.deepEqual(errors, [], 'No browser runtime errors');
   console.log(`${checks} browser scenarios passed (${process.env.MARGOT_BROWSER || 'chromium'}).`);
