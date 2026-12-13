@@ -118,7 +118,9 @@ try {
       assert.equal(plain.gradient, 'none');
       assert.notEqual(common.shadow, 'none', 'Shared card is lifted');
       assert.match(common.tagGradient, /linear-gradient/, 'Shared tag is filled');
-      assert.equal(common.tagColor, 'rgb(255, 255, 255)');
+      assert.equal(common.tagColor, 'rgb(59, 42, 0)', 'Dark text on the gold tag');
+      assert.match(common.tagGradient, /rgb\(255, 216, 77\)/, 'Shared tag is gold, not purple');
+      assert.match(common.borderColor, /^rgba?\((232|255), (168|207)/, 'Shared card has a gold border: ' + common.borderColor);
       const similarRgb = similar.tagColor.match(/\d+/g).map(Number);
       if (scheme === 'dark') {
         assert.ok(similarRgb[0] > 150 && similarRgb[2] > 200, 'Light purple tag in dark mode: ' + similar.tagColor);
