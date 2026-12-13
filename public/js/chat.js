@@ -82,6 +82,8 @@
         { imagem: 'Fotografia', video: 'Vídeo', audio: 'Mensagem de voz' }[message.type] ||
         'Mensagem';
 
+    const clock = new Intl.DateTimeFormat('pt-PT', { hour: '2-digit', minute: '2-digit' });
+
     function time(value) {
         const timestamp = String(value || '')
             .replace(' ', 'T')
@@ -91,7 +93,7 @@
 
         return Number.isNaN(date.getTime())
             ? ''
-            : date.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+            : clock.format(date);
     }
 
     const jsonHeaders = { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
@@ -429,15 +431,18 @@
             bubble.append(button);
         }
 
-        if (message.media_url) {
+        if (!message.view_once && message.media_url) {
             const tag = { imagem: 'img', video: 'video', audio: 'audio' }[message.tipo];
 
             if (tag) {
                 const element = document.createElement(tag);
                 element.className = 'chat-' + message.tipo;
-                element.src = message.media_url;
 
                 if (tag === 'img') {
+                    if (message.media_width > 0 && message.media_height > 0) {
+                        element.style.aspectRatio = message.media_width + ' / ' + message.media_height;
+                    }
+                    element.decoding = 'async';
                     element.alt = 'Fotografia';
                     element.draggable = false;
                 } else {
@@ -446,6 +451,7 @@
                     element.setAttribute('playsinline', '');
                 }
 
+                element.src = message.media_url + (tag === 'video' ? '#t=0.001' : '');
                 bubble.append(
                     tag === 'audio' ? window.MargotChatAudioPlayer(element, showError) : element
                 );
@@ -909,6 +915,19 @@
         .querySelectorAll('audio')
         .forEach((audio) => window.MargotChatAudioPlayer(audio, showError));
 
+    // Só os anexos próximos competem com a última fotografia ou vídeo.
+    const nearby = window.IntersectionObserver && new IntersectionObserver(entries => {
+        for (const { target, isIntersecting } of entries) {
+            if (!isIntersecting || !alive) continue;
+            nearby.unobserve(target);
+            target.querySelector('audio, video').preload = 'metadata';
+        }
+    }, { root: list, rootMargin: '400px 0px' });
+    content.querySelectorAll('audio[preload="none"], video[preload="none"]').forEach(media => {
+        if (nearby) nearby.observe(media.closest('.chat-balao'));
+        else media.preload = 'metadata';
+    });
+
     const interval = setInterval(() => sync(), 12000);
 
     const draft = drafts.get(draftKey);
@@ -930,6 +949,7 @@
         saveDraft();
         alive = false;
         clearInterval(interval);
+        nearby?.disconnect();
         events.abort();
 
         page.querySelectorAll('audio, video').forEach((element) => element.pause());

@@ -142,24 +142,41 @@
 
   function previewMessages(page) {
     if (!opening) return;
-    const source = page.querySelector('#chat-mensagens');
-    if (!source) return;
+    const list = page.querySelector('#chat-mensagens');
+    if (!list) return;
     clearTimeout(opening.timer);
-    const list = source.cloneNode(true);
+
+    // Emprestar a lista ao painel evita criar dois leitores para cada vídeo.
+    // Só se repõem os IDs quando a página anterior já tiver saído.
     list.querySelectorAll('script').forEach(node => node.remove());
-    [list, ...list.querySelectorAll('[id]')].forEach(node => node.removeAttribute('id'));
+    const marker = document.createComment('chat-mensagens');
+    list.replaceWith(marker);
+    const ids = [list, ...list.querySelectorAll('[id]')].map(node => [node, node.id]);
+    ids.forEach(([node]) => node.removeAttribute('id'));
     list.classList.remove('chat-mensagens-a-preparar');
     list.setAttribute('aria-busy', 'false');
     list.inert = true;
     opening.panel.querySelector('.chat-mensagens').replaceWith(list);
-    const bottom = () => { list.scrollTop = list.scrollHeight; };
-    list.addEventListener('load', bottom, true);
-    bottom();
+    list.scrollTop = list.scrollHeight;
+
+    opening.restore = () => {
+      const parent = marker.parentNode;
+      if (parent.moveBefore && marker.isConnected && list.isConnected) {
+        parent.moveBefore(list, marker);
+        marker.remove();
+      } else {
+        marker.replaceWith(list);
+      }
+      ids.forEach(([node, id]) => { node.id = id; });
+      list.inert = false;
+      opening.restore = null;
+    };
   }
 
   function stopOpening() {
     if (!opening) return;
     clearTimeout(opening.timer);
+    opening.restore?.();
     opening.animation.cancel();
     opening.panel.remove();
     opening = null;
@@ -610,6 +627,7 @@
   window.MargotChatMotion = {
     startOpening,
     previewMessages,
+    restoreMessages() { opening?.restore?.(); },
     stopOpening,
     handles(page) {
       return Boolean(page.querySelector('#chat-pagina') ||
@@ -631,8 +649,8 @@
             pending.panel.inert = true;
             incoming.style.visibility = 'hidden';
             try {
-              await render();
               await pending.animation.finished.catch(() => {});
+              await render();
             } finally {
               incoming.style.removeProperty('visibility');
               stopOpening();

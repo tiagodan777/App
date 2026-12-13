@@ -12,6 +12,7 @@
     var controlador = null;
     var urlRenderizada = window.location.href;
     var paginas = new Map();
+    var toqueConversa = null;
     var transicaoAtual = null;
     var animacaoAtual = null;
     var retornoHistorico = null;
@@ -71,6 +72,7 @@
 
     // Apenas as três abas, em memória, por 15 segundos. Nunca guarda conversas ou formulários.
     function invalidarPaginas() {
+        cancelarToqueConversa();
         versaoDados++;
         paginas.clear();
     }
@@ -333,7 +335,34 @@
         });
     }
 
-    function carregarPagina(url, sinal) {
+    // Um pedido só para o toque em curso. O servidor só marca como lida
+    // quando chat.js inicia, depois de confirmado o clique.
+    function cancelarToqueConversa() {
+        if (!toqueConversa) return;
+        clearTimeout(toqueConversa.timer);
+        toqueConversa.controller.abort();
+        toqueConversa = null;
+    }
+
+    function prepararConversa(link) {
+        cancelarToqueConversa();
+        if (aNavegar || navigator.connection?.saveData ||
+            new URL(link.href).origin !== location.origin) return;
+
+        var controller = new AbortController();
+        var pedido = carregarPagina(link.href, controller.signal, true);
+        toqueConversa = {
+            link: link,
+            controller: controller,
+            pedido: pedido,
+            timer: setTimeout(cancelarToqueConversa, 480)
+        };
+        pedido.catch(function () {
+            if (toqueConversa?.pedido === pedido) cancelarToqueConversa();
+        });
+    }
+
+    function carregarPagina(url, sinal, conversa = false) {
         var href = urlAbsoluta(url);
         var cacheavel = eAbaPrincipal(href);
         var chave = chavePagina(href);
@@ -348,7 +377,10 @@
 
         entrada.promessa = buscar(href, {
             credentials: 'same-origin',
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            headers: conversa
+                ? { 'X-Requested-With': 'XMLHttpRequest', 'X-Margot-Chat': 'fragment' }
+                : { 'X-Requested-With': 'XMLHttpRequest' },
+            cache: conversa ? 'no-store' : 'default',
             // Pedidos das abas são partilhados com o pré-carregamento.
             signal: cacheavel ? undefined : sinal
         })
@@ -588,7 +620,15 @@
         aNavegar = true;
         faseNavegacao = 'fetch';
         urlEmNavegacao = url;
-        controlador = new AbortController();
+        var antecipado = toqueConversa && toqueConversa.link === opcoes.conversa
+            && toqueConversa.link.href === url ? toqueConversa : null;
+        if (antecipado) {
+            clearTimeout(antecipado.timer);
+            toqueConversa = null;
+        } else {
+            cancelarToqueConversa();
+        }
+        controlador = antecipado?.controller || new AbortController();
 
         var estilos = null;
         var paginaNova = null;
@@ -597,7 +637,7 @@
         document.body.setAttribute('aria-busy', 'true'); try { window.MargotExperience?.navigationStart(url, carregarScript); } catch (_) {}
 
         try {
-            var pedido = carregarPagina(url, controlador.signal);
+            var pedido = antecipado?.pedido || carregarPagina(url, controlador.signal, Boolean(opcoes.conversa));
             if (opcoes.conversa) {
                 window.MargotChatMotion?.startOpening(opcoes.conversa, function () {
                     if (faseNavegacao === 'fetch' || faseNavegacao === 'prepare') controlador?.abort();
@@ -654,6 +694,7 @@
                 paginaNova.style.pointerEvents = 'none';
 
                 paginaAtual.replaceWith(paginaNova);
+                window.MargotChatMotion?.restoreMessages?.();
                 estilos.aplicar();
                 estilos = null;
 
@@ -1017,11 +1058,17 @@
     document.addEventListener(
         'pointerdown',
         function (evento) {
+            var conversa = evento.target.closest('#conversas-lista a.conversa-item[href]');
+            if (conversa && evento.button === 0 && evento.isPrimary) prepararConversa(conversa);
             var link = evento.target.closest('#menuPrincipal a[href]');
             if (link) preAquecerPagina(link.href);
         },
         { passive: true }
     );
+
+    document.addEventListener('pointercancel', cancelarToqueConversa);
+    document.addEventListener('contextmenu', cancelarToqueConversa);
+    window.addEventListener('pagehide', cancelarToqueConversa);
 
     function aquecerAbas() {
         document.querySelectorAll('#menuPrincipal a[href]').forEach(function (link) {

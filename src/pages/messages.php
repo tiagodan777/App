@@ -101,13 +101,20 @@ try {
             conversaIndisponivel($twig, false);
         }
 
-        $messages->markRead($membroId, $outroId);
+        // A navegação interna inicia o pedido ao tocar. Um gesto de scroll ou
+        // pressão longa não deve confirmar a leitura (chat.js envia mark_read).
+        $fragment = ($_SERVER['HTTP_X_MARGOT_CHAT'] ?? '') === 'fragment';
+        if ($fragment) {
+            header('Cache-Control: private, no-store');
+        } else {
+            $messages->markRead($membroId, $outroId);
+        }
 
         echo $twig->render('chat.html', [
+            'chat_fragment' => $fragment,
             'membro_id' => $membroId,
             'outro' => $outro,
-            'mensagens' => $messages->history($membroId, $outroId),
-            'mensagens_nao_lidas' => $messages->unreadCount($membroId)
+            'mensagens' => $messages->history($membroId, $outroId)
         ]);
 
         return;

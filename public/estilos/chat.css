@@ -184,28 +184,34 @@ body:has(#chat-pagina) #abrir-heys {
     overflow-wrap: anywhere;
 }
 
+/* Nem a descodificação nem a altura do teclado alteram a caixa do anexo. */
+.chat-balao:has(> .chat-imagem, > .chat-video) {
+    width: min(68vw, 340px);
+}
+
 .chat-imagem,
 .chat-video {
     display: block;
     width: 100% !important;
     max-width: 100% !important;
     height: auto !important;
-    max-height: min(58dvh, 520px);
+    aspect-ratio: 1 / 1;
+    max-height: min(120vw, 520px);
     border-radius: 0 !important;
     object-fit: contain;
     background: #111;
 }
 
 .chat-imagem {
-    min-width: 180px;
+    background: light-dark(#ececf1, #29292e);
     -webkit-user-drag: none;
 }
 
 .chat-audio {
     display: block;
-    width: min(270px, 66vw);
+    width: min(65vw, 280px);
     height: 48px;
-    margin: 6px;
+    margin: 0;
 }
 
 .chat-balao footer {
@@ -217,6 +223,10 @@ body:has(#chat-pagina) #abrir-heys {
     gap: 4px;
     color: #28282e8f;
     font-size: 10px;
+}
+
+.chat-balao time {
+    min-width: 2.6em;
 }
 
 .chat-mensagem.minha footer {

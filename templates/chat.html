@@ -1,4 +1,4 @@
-{% extends 'layout.html' %}
+{% extends chat_fragment|default(false) ? 'partials/chat-fragment.html' : 'layout.html' %}
 
 {% block styles %}
 {% include 'partials/chat-styles.html' %}
@@ -39,20 +39,27 @@
                                 class="chat-imagem"
                                 src="{{ mensagem.media_url }}"
                                 alt="Fotografia enviada por {{ mensagem.emissor_nome }}"
-                                loading="lazy"
+                                {% if mensagem.media_width and mensagem.media_height %}
+                                    style="aspect-ratio: {{ mensagem.media_width }} / {{ mensagem.media_height }}"
+                                {% endif %}
+                                decoding="async"
+                                {% if loop.revindex <= 6 %}loading="eager" fetchpriority="high"{% else %}loading="lazy"{% endif %}
                                 draggable="false"
                             >
                         {% elseif mensagem.tipo == 'audio' and mensagem.media_url %}
                             <audio
                                 class="chat-audio"
                                 controls
-                                preload="metadata"
+                                preload="{{ loop.revindex <= 6 ? 'metadata' : 'none' }}"
                                 src="{{ mensagem.media_url }}"
                             ></audio>
                         {% elseif mensagem.tipo == 'video' and mensagem.media_url %}
-                            <video class="chat-video" controls playsinline preload="metadata">
-                                <source src="{{ mensagem.media_url }}" type="{{ mensagem.ficheiro_mime }}">
-                            </video>
+                            <video
+                                class="chat-video"
+                                controls playsinline
+                                preload="{{ loop.revindex <= 6 ? 'metadata' : 'none' }}"
+                                src="{{ mensagem.media_url }}#t=0.001"
+                            ></video>
                         {% endif %}
 
                         {% if mensagem.texto %}

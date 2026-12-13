@@ -1,4 +1,4 @@
-/* Um só responsável pela altura: guia nativa, teclado iOS ou visualViewport. */
+/* iOS com resize=none anima o chat. No browser seguimos o visualViewport. */
 window.MargotChatViewport = function (page, list, content) {
     'use strict';
 
@@ -19,7 +19,7 @@ window.MargotChatViewport = function (page, list, content) {
     }
 
     const keyboard = plugin('Keyboard');
-    const nativeLayout = ios ? plugin('MargotKeyboard') : null;
+    const overlay = ios && Boolean(keyboard);
     const handles = [];
     const removers = [];
 
@@ -29,16 +29,9 @@ window.MargotChatViewport = function (page, list, content) {
     let frame = 0;
     let keyboardHeight = 0;
     let fullHeight = window.innerHeight;
-    let followingNative = false;
-    let configuringNative = Boolean(nativeLayout);
-    let reveal = true;
     let keyboardPhase = 'closed';
     let rotating = false;
     const composer = page.querySelector('.chat-form');
-    const duration = reduced ? 'none' : 'height 250ms cubic-bezier(.2,.7,.2,1)';
-    if (composer && !reduced) {
-        composer.style.transition = 'padding-bottom 250ms cubic-bezier(.2,.7,.2,1)';
-    }
 
     function on(target, name, handler, options) {
         target?.addEventListener(name, handler, options);
@@ -60,21 +53,14 @@ window.MargotChatViewport = function (page, list, content) {
         const visible = visual?.height || window.innerHeight;
         const top = visual?.offsetTop || 0;
 
-        if (followingNative || configuringNative) {
-            page.style.transition = 'none';
-            page.style.height = '100%';
-            page.style.top = '0px';
-        } else if (ios && keyboard) {
-            // Keyboard.resize=none: não somar o visualViewport ao teclado nativo.
-            // WillShow/WillHide definem o destino; DidShow/DidHide não o recalculam.
-            page.style.transition = duration;
+        if (overlay) {
+            // O WebView fica inteiro. A guia nativa mudaria a altura de uma
+            // só vez, enquanto o CSS ainda estivesse a animar a área segura.
             page.style.height = Math.max(0, fullHeight - keyboardHeight) + 'px';
-            page.style.top = top + 'px';
+            page.style.top = '0px';
         } else {
-            page.style.transition = 'none';
             if (keyboardPhase === 'closed') fullHeight = Math.max(window.innerHeight, visible);
-            // No Android com resize, visible já exclui o teclado. Em overlay,
-            // DidShow dá uma alternativa sem subtrair a mesma área duas vezes.
+            // No Android com resize o viewport já exclui a área do teclado.
             const height = keyboardPhase === 'open' && keyboardHeight && visible > fullHeight - 80
                 ? Math.min(visible, fullHeight - keyboardHeight)
                 : visible;
@@ -82,29 +68,23 @@ window.MargotChatViewport = function (page, list, content) {
             page.style.top = top + 'px';
         }
 
-        const open = keyboardHeight > 0
-            || (!(ios && keyboard) && !followingNative && visible < fullHeight - 80);
+        page.classList.toggle('chat-keyboard-open',
+            keyboardHeight > 0 || (!overlay && visible < fullHeight - 80));
+        alignBottom();
+    }
 
-        page.classList.toggle('chat-keyboard-open', open);
+    // ResizeObserver corre antes da pintura. Adiar a correção para o frame
+    // seguinte deixava a última mensagem atrás do compositor durante a subida.
+    function alignBottom() {
+        if (!alive || !pinned) return;
+        const end = Math.max(0, list.scrollHeight - list.clientHeight);
+        if (Math.abs(list.scrollTop - end) > 0.5) list.scrollTop = end;
+    }
 
-        if (pinned) {
-            const end = Math.max(
-                0,
-                list.scrollHeight - list.clientHeight
-            );
-
-            if (Math.abs(list.scrollTop - end) > 1) {
-                list.scrollTop = end;
-            }
-
-            userMoved = false;
-        }
-
-        if (reveal) {
-            reveal = false;
-            list.classList.remove('chat-mensagens-a-preparar');
-            list.setAttribute('aria-busy', 'false');
-        }
+    function reveal() {
+        update();
+        list.classList.remove('chat-mensagens-a-preparar');
+        list.setAttribute('aria-busy', 'false');
     }
 
     function bottom(smooth = false) {
@@ -165,21 +145,21 @@ window.MargotChatViewport = function (page, list, content) {
         if (follow) bottom();
     }
 
-    const observer = new ResizeObserver(schedule);
+    const observer = new ResizeObserver(alignBottom);
 
     observer.observe(content);
     observer.observe(list);
 
-    on(list, 'load', schedule, true);
-    on(list, 'loadedmetadata', schedule, true);
     on(list, 'scroll', scrolled, { passive: true });
     on(list, 'wheel', userScroll, { passive: true });
     on(list, 'touchmove', userScroll, { passive: true });
 
-    on(visual, 'resize', schedule);
-    on(visual, 'scroll', schedule);
+    if (!overlay) {
+        on(visual, 'resize', schedule);
+        on(visual, 'scroll', schedule);
+    }
     on(window, 'resize', () => {
-        if (!followingNative && !configuringNative && (keyboardPhase === 'closed' || (rotating && ios))) {
+        if (keyboardPhase === 'closed' || rotating) {
             fullHeight = window.innerHeight;
         }
         rotating = false;
@@ -191,11 +171,12 @@ window.MargotChatViewport = function (page, list, content) {
     });
     on(document, 'margot:page-ready', () => {
         cancelAnimationFrame(frame);
-        update();
+        reveal();
     });
 
     if (keyboard) {
         if (ios) {
+            keyboard.setScroll?.({ isDisabled: true }).catch(() => {});
             keyboard.setAccessoryBarVisible({
                 isVisible: false
             }).catch(() => {});
@@ -211,12 +192,25 @@ window.MargotChatViewport = function (page, list, content) {
                 keyboard.addListener(name, (info) => {
                     if (!alive) return;
                     const show = phase === 'opening' || phase === 'open';
-                    if (show && keyboardPhase === 'closed' && !followingNative && !configuringNative) {
+                    // DidShow pode reportar outra altura (barra de sugestões).
+                    // Só WillShow define o destino de uma animação já iniciada.
+                    if (overlay && ((phase === 'open' && keyboardPhase === 'closing')
+                        || (phase === 'closed' && keyboardPhase === 'opening'))) return;
+                    if (overlay && phase === 'open' && keyboardHeight > 0) {
+                        keyboardPhase = phase;
+                        return;
+                    }
+                    if (show && keyboardPhase === 'closed') {
                         fullHeight = Math.max(fullHeight, window.innerHeight);
                     }
                     keyboardPhase = phase;
                     keyboardHeight = show ? Number(info?.keyboardHeight) || keyboardHeight : 0;
-                    schedule();
+                    if (overlay) {
+                        cancelAnimationFrame(frame);
+                        update();
+                    } else {
+                        schedule();
+                    }
                 })
             ).then((handle) => {
                 if (alive) {
@@ -228,20 +222,12 @@ window.MargotChatViewport = function (page, list, content) {
         }
     }
 
-    if (nativeLayout) {
-        nativeLayout.configure({
-            enabled: true
-        }).then((result) => {
-            if (alive) {
-                followingNative = result.nativeLayout === true;
-            }
-        }).catch(() => {}).finally(() => {
-            configuringNative = false;
-            schedule();
-        });
+    reveal();
+    if (overlay && !reduced) {
+        const timing = '250ms cubic-bezier(.2,.7,.2,1)';
+        page.style.transition = 'height ' + timing;
+        if (composer) composer.style.transition = 'padding-bottom ' + timing;
     }
-
-    schedule();
 
     return {
         insert,
@@ -258,13 +244,8 @@ window.MargotChatViewport = function (page, list, content) {
             removers.forEach((remove) => remove());
             handles.forEach((handle) => handle.remove());
 
-            if (nativeLayout) {
-                nativeLayout.configure({
-                    enabled: false
-                }).catch(() => {});
-            }
-
-            if (keyboard && ios) {
+            if (overlay) {
+                keyboard.setScroll?.({ isDisabled: false }).catch(() => {});
                 keyboard.setAccessoryBarVisible({
                     isVisible: true
                 }).catch(() => {});

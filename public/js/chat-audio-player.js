@@ -63,7 +63,7 @@ window.MargotChatAudioPlayer = function (audio, onError) {
 
     audio.controls = false;
     audio.hidden = true;
-    audio.preload = 'metadata';
+    if (audio.preload !== 'none') audio.preload = 'metadata';
 
     if (audio.parentNode) audio.replaceWith(player);
     player.append(play, progress, time, audio);

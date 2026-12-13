@@ -14,11 +14,15 @@ window.MargotChatReactions = function ({
     const picker = document.getElementById('chat-emojis');
     const quotes = window.MargotChatQuotes(content);
 
-    const emojiPicker = window.MargotEmojiPicker(picker, async (emoji, reportError) => {
-        if (!selected) return false;
-        const id = Number(selected.dataset.mensagemId);
-        return react(id, emoji, true, reportError);
-    });
+    // A abertura da conversa não precisa de indexar o catálogo de emojis.
+    let emojiPicker;
+    function emojis() {
+        return emojiPicker ??= window.MargotEmojiPicker(picker, async (emoji, reportError) => {
+            if (!selected) return false;
+            const id = Number(selected.dataset.mensagemId);
+            return react(id, emoji, true, reportError);
+        });
+    }
 
     let selected;
     let gesture;
@@ -117,7 +121,7 @@ window.MargotChatReactions = function ({
                 setTimeout(() => heart.remove(), 700);
             }
 
-            emojiPicker.remember(emoji);
+            emojis().remember(emoji);
             publish({ type: 'chat_reaction', message_id: Number(id) });
             return true;
         } catch (error) {
@@ -148,7 +152,7 @@ window.MargotChatReactions = function ({
         menu.querySelector('[data-action="delete"]').hidden =
             article.dataset.emissorId !== me;
 
-        emojiPicker.updatePresets();
+        emojis().updatePresets();
         menu.showModal();
         haptic();
     }
@@ -285,7 +289,7 @@ window.MargotChatReactions = function ({
 
     function openPicker() {
         closeMenu();
-        emojiPicker.open();
+        emojis().open();
     }
 
     on(menu, 'click', async (event) => {
@@ -383,7 +387,7 @@ window.MargotChatReactions = function ({
             cancelGesture();
             events.abort();
             quotes.destroy();
-            emojiPicker.destroy();
+            emojiPicker?.destroy();
             closeMenu();
 
             if (picker.open) picker.close();

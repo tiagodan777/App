@@ -396,6 +396,21 @@ final class Message {
 
         if ($mensagem['view_once']) {
             $mensagem['media_url'] = null;
+        } elseif ($ficheiro !== '' && ($mensagem['tipo'] ?? '') === 'imagem' && defined('APP_ROOT')) {
+            // Também funciona para o histórico anterior à introdução das dimensões.
+            $path = APP_ROOT . '/public/media/mensagens/' . $ficheiro;
+            $size = @getimagesize($path);
+            if ($size && $size[0] > 0 && $size[1] > 0) {
+                [$width, $height] = $size;
+                if ($size[2] === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
+                    $orientation = @exif_read_data($path, 'IFD0')['Orientation'] ?? 1;
+                    if (in_array($orientation, [5, 6, 7, 8], true)) {
+                        [$width, $height] = [$height, $width];
+                    }
+                }
+                $mensagem['media_width'] = $width;
+                $mensagem['media_height'] = $height;
+            }
         }
 
         unset($mensagem['visualizacao_unica'], $mensagem['aberta_em']);

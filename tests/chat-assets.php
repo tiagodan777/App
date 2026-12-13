@@ -29,3 +29,23 @@ foreach ($matches[1] as $url) {
     }
 }
 echo "PASS: 10 preload URLs exactly match the rendered chat, including release versions.\n";
+
+$fragment = $twig->render('chat.html', [
+    'chat_fragment' => true,
+    'mensagens' => [
+        ['id' => 1, 'tipo' => 'imagem', 'media_url' => '/photo.jpg', 'media_width' => 240, 'media_height' => 480],
+        ['id' => 2, 'tipo' => 'video', 'media_url' => '/clip.mp4'],
+        ['id' => 3, 'tipo' => 'imagem', 'view_once' => true, 'media_url' => '/private.jpg']
+    ]
+] + $context);
+foreach ($matches[1] as $url) {
+    if (!str_contains($fragment, '"' . $url . '"')) {
+        throw new RuntimeException('Missing chat resource in navigation fragment: ' . $url);
+    }
+}
+if (!str_contains($fragment, 'data-margot-pagina') || str_contains($fragment, 'id="menuPrincipal"')
+    || !str_contains($fragment, 'aspect-ratio: 240 / 480') || !str_contains($fragment, 'fetchpriority="high"')
+    || !preg_match('~<video[^>]+src="/clip.mp4#t=0.001"~', $fragment) || str_contains($fragment, '/private.jpg')) {
+    throw new RuntimeException('Unexpected chat fragment or media loading attributes');
+}
+echo "PASS: chat fragment preserves media geometry, direct video source and view-once privacy.\n";

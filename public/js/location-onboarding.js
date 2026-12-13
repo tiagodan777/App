@@ -92,7 +92,28 @@
             !disabled();
     }
 
-    function explainLocationSettings() {
+    // Android: Xiaomi/Samsung fecham a Margot para poupar bateria. Sem "Sem restrições" o serviço
+    // morre ao fim de umas horas e a pessoa desaparece do mapa. Builds antigas não enviam o campo.
+    const batteryDismissKey = 'margot-battery-notice-dismissed-v1';
+
+    function batteryNoticeDismissed() {
+        try {
+            return Date.now() - Number(localStorage.getItem(batteryDismissKey) || 0) < 3 * 86400000;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function needsBatteryNotice() {
+        return !ios &&
+            lastState?.battery_optimization_exempt === false &&
+            granted(lastState) &&
+            !needsBackgroundNotice() &&
+            !disabled() &&
+            !batteryNoticeDismissed();
+    }
+
+    function explainLocationSettings(battery = false) {
         return new Promise(resolve => {
             const dialog = document.createElement('dialog');
 
@@ -146,26 +167,30 @@
 
             text(
                 '[data-step-one]',
-                ios ? 'Toca em “Localização”.' : 'Toca em “Permissões” e depois em “Localização”.',
-                ios ? 'Tap “Location”.' : 'Tap “Permissions”, then “Location”.'
+                battery ? 'Toca em “Bateria” (ou “Poupança de bateria”).' :
+                    ios ? 'Toca em “Localização”.' : 'Toca em “Permissões” e depois em “Localização”.',
+                battery ? 'Tap “Battery” (or “Battery saver”).' :
+                    ios ? 'Tap “Location”.' : 'Tap “Permissions”, then “Location”.'
             );
 
             text(
                 '[data-location-label]',
-                'Localização',
-                'Location'
+                battery ? 'Bateria' : 'Localização',
+                battery ? 'Battery' : 'Location'
             );
 
             text(
                 '[data-step-two]',
-                ios ? 'Escolhe “Sempre”.' : 'Escolhe “Permitir sempre”.',
-                ios ? 'Choose “Always”.' : 'Choose “Allow all the time”.'
+                battery ? 'Escolhe “Sem restrições”.' :
+                    ios ? 'Escolhe “Sempre”.' : 'Escolhe “Permitir sempre”.',
+                battery ? 'Choose “Unrestricted”.' :
+                    ios ? 'Choose “Always”.' : 'Choose “Allow all the time”.'
             );
 
             text(
                 '[data-always-label]',
-                ios ? 'Sempre' : 'Permitir sempre',
-                ios ? 'Always' : 'Allow all the time'
+                battery ? 'Sem restrições' : ios ? 'Sempre' : 'Permitir sempre',
+                battery ? 'Unrestricted' : ios ? 'Always' : 'Allow all the time'
             );
 
             text(
@@ -269,6 +294,14 @@
                     openingNoticeSettings = true;
 
                     try {
+                        if (needsBatteryNotice()) {
+                            if (!await explainLocationSettings(true)) return;
+                            // Abre as definições da app (Bateria → Sem restrições); sem permissão especial.
+                            const opened = await bg().openSettings();
+                            if (opened === false) throw new Error('Settings were not opened');
+                            return;
+                        }
+
                         if (
                             needsBackgroundNotice() &&
                             !await explainLocationSettings()
@@ -294,16 +327,24 @@
                                 'Abre Definições → Margot → Localização → Sempre.',
                                 'Open Settings → Margot → Location → Always.'
                             )
-                            : noticeText(
-                                'Abre as definições da Margot → Permissões → Localização.',
-                                'Open Margot settings → Permissions → Location.'
-                            );
+                            : needsBatteryNotice()
+                                ? noticeText(
+                                    'Abre as definições da Margot → Bateria → Sem restrições.',
+                                    'Open Margot settings → Battery → Unrestricted.'
+                                )
+                                : noticeText(
+                                    'Abre as definições da Margot → Permissões → Localização.',
+                                    'Open Margot settings → Permissions → Location.'
+                                );
                     } finally {
                         openingNoticeSettings = false;
                     }
                 };
 
             pill.querySelector('[data-close]').onclick = () => {
+                if (needsBatteryNotice()) {
+                    try { localStorage.setItem(batteryDismissKey, String(Date.now())); } catch (_) {}
+                }
                 dismissed = true;
                 pill.hidden = true;
             };
@@ -312,6 +353,7 @@
         }
 
         const backgroundNotice = needsBackgroundNotice();
+        const batteryNotice = needsBatteryNotice();
 
         const approximate =
             granted(lastState) &&
@@ -326,7 +368,12 @@
         }
 
         pill.querySelector('[data-title]').textContent =
-            backgroundNotice
+            batteryNotice
+                ? noticeText(
+                    'Não desapareças do mapa.',
+                    'Don’t vanish from the map.'
+                )
+                : backgroundNotice
                 ? noticeText(
                     'Não percas um olá.',
                     'Don’t miss a hello.'
@@ -347,7 +394,12 @@
 
         guidance.hidden = true;
 
-        pill.querySelector('span').textContent = backgroundNotice
+        pill.querySelector('span').textContent = batteryNotice
+            ? noticeText(
+                'O Android pode fechar a Margot para poupar bateria. Põe a bateria da Margot em “Sem restrições”.',
+                'Android may close Margot to save battery. Set Margot’s battery to “Unrestricted”.'
+            )
+            : backgroundNotice
             ? noticeText(
                 ios ? 'Sem “Sempre”, podes desaparecer ao sair da app.' :
                     'Permite a localização sempre para a Margot poder retomar os encontros após reiniciares o telemóvel.',
@@ -369,7 +421,7 @@
                 ? 'Alterar na Margot'
                 : pending(lastState)
                   ? 'Continuar'
-                  : backgroundNotice
+                  : backgroundNotice || batteryNotice
                     ? noticeText(
                         'Ver como ativar',
                         'Show me how'
@@ -387,6 +439,7 @@
                 granted(lastState) &&
                 !disabled() &&
                 !backgroundNotice &&
+                !batteryNotice &&
                 !approximate
             );
     }

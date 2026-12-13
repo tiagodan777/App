@@ -13,6 +13,9 @@ const { chromium, webkit } = await import(process.env.MARGOT_PLAYWRIGHT_MODULE |
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 let delay = 0;
 let assetDelay = 0;
+let includeMedia = false;
+let releaseMedia;
+const chatRequests = [];
 const requests = [];
 const rows = Array.from({ length: 20 }, (_, i) => ({
   chat_url: `/messages/${i + 1}`, outro_id: i + 1, id: i + 1,
@@ -34,6 +37,11 @@ function html(path) {
     ${header}
     <section id="chat-mensagens" class="chat-mensagens"><div id="chat-mensagens-conteudo">
       ${Array.from({ length: 18 }, (_, i) => `<article class="chat-mensagem"><div class="chat-balao">Mensagem ${i}</div></article>`).join('')}
+      ${includeMedia ? `<article class="chat-mensagem"><div class="chat-balao">
+        <video playsinline controls class="chat-video" poster="/slow-poster.svg"></video>
+      </div></article><article class="chat-mensagem"><div class="chat-balao">
+        <img class="chat-imagem" style="aspect-ratio: 3 / 5" src="/slow-photo.svg">
+      </div></article><article class="chat-mensagem"><div class="chat-balao">Última</div></article>` : ''}
     </div></section>${composer}
     </main>${script('chat-test-ready')}${script('chat-viewport')}<script>
       document.getElementById('chat-enviar').hidden = true;
@@ -60,7 +68,13 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     requests.push(url.pathname + url.search);
-    if (url.pathname === '/avatar.svg') {
+    if (/^\/messages\/\d+$/.test(url.pathname)) chatRequests.push(req.headers['x-margot-chat']);
+    if (url.pathname.startsWith('/slow-')) {
+      await releaseMedia;
+      res.setHeader('Content-Type', 'image/svg+xml');
+      const width = url.pathname.includes('poster') ? 900 : 300;
+      res.end(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="500"><rect width="100%" height="100%" fill="green"/></svg>`);
+    } else if (url.pathname === '/avatar.svg') {
       res.setHeader('Content-Type', 'image/svg+xml');
       res.end('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><circle cx="30" cy="30" r="30" fill="#f59"/></svg>');
     } else if (url.searchParams.get('api') === 'conversations') {
@@ -374,6 +388,92 @@ try {
     assert.equal(await page.locator('[data-margot-chat-opening] .chat-mensagem').count(), 18);
     assert.equal(await page.locator('[data-margot-chat-opening] .chat-mensagens').evaluate(e => e.inert && getComputedStyle(e).opacity === '1'), true);
     await settled(page, '/messages/1');
+  });
+  await page.context().close();
+  page = await fresh();
+  await check('touch starts a single read-only request and a cancelled touch never opens chat', async () => {
+    const row = page.locator('.conversa-item').first();
+    const press = () => row.dispatchEvent('pointerdown', { isPrimary: true, button: 0, pointerId: 7 });
+    const start = chatRequests.length;
+    const pending = page.waitForResponse(origin + '/messages/1');
+    await press();
+    await pending;
+    await row.dispatchEvent('pointercancel', { pointerId: 7 });
+    assert.equal(new URL(page.url()).pathname, '/messages');
+    await press();
+    await row.dispatchEvent('pointerup', { pointerId: 7 });
+    await row.evaluate(el => el.click());
+    await settled(page, '/messages/1');
+    assert.deepEqual(chatRequests.slice(start), ['fragment', 'fragment']);
+  });
+  await page.context().close();
+  page = await fresh();
+  await check('slow media keeps its space and the same nodes through entry and keyboard movement', async () => {
+    includeMedia = true;
+    assetDelay = 650;
+    let resume;
+    releaseMedia = new Promise(resolve => { resume = resolve; });
+    await page.evaluate(() => {
+      window.keyboard = {};
+      window.scrollLocks = [];
+      window.Capacitor = {
+        isNativePlatform: () => true, getPlatform: () => 'ios',
+        Plugins: {
+          MargotKeyboard: { configure: async () => ({ nativeLayout: true }) },
+          Keyboard: {
+            setScroll: async ({isDisabled}) => scrollLocks.push(isDisabled),
+            setAccessoryBarVisible: async () => {},
+            addListener: async (name, cb) => { keyboard[name] = cb; return {remove() {}}; }
+          }
+        }
+      };
+    });
+    const geometry = () => page.evaluate(() =>
+      ['.chat-video', '.chat-imagem', '.chat-mensagem:last-child'].map(selector => {
+        const rect = document.querySelector(selector).getBoundingClientRect();
+        return [rect.y, rect.height];
+      }));
+    try {
+      await page.locator('.conversa-item').first().tap();
+      await page.waitForSelector('[data-margot-chat-opening] .chat-imagem');
+      await page.evaluate(() => { window.videoNode = document.querySelector('.chat-video'); });
+      const before = await geometry();
+      assert.ok(before[0][1] > 180 && before[1][1] > 360, 'media has dimensions before network response');
+      await settled(page, '/messages/1');
+      assert.deepEqual(await geometry(), before);
+      assert.ok(await page.evaluate(() => videoNode === document.querySelector('#chat-pagina video')));
+      resume();
+      await page.evaluate(() => document.querySelector('.chat-imagem').decode());
+      await page.waitForTimeout(100);
+      assert.deepEqual(await geometry(), before);
+      const positions = await page.evaluate(async () => {
+        const list = document.getElementById('chat-mensagens');
+        const samples = [];
+        const observer = new ResizeObserver(() => {
+          samples.push([list.clientHeight, list.scrollHeight - list.clientHeight - list.scrollTop, videoNode.clientHeight]);
+        });
+        observer.observe(list);
+        keyboard.keyboardWillShow({ keyboardHeight: 310 });
+        await new Promise(resolve => setTimeout(resolve, 320));
+        keyboard.keyboardDidShow({ keyboardHeight: 338 });
+        await new Promise(resolve => setTimeout(resolve, 300));
+        observer.disconnect();
+        return samples;
+      });
+      assert.ok(positions.length > 3, 'keyboard height interpolates');
+      assert.equal(positions.at(-1)[0], 844 - 310 - 70 - 65);
+      positions.forEach(([height, gap, videoHeight], i) => {
+        assert.ok(!i || height <= positions[i - 1][0], 'no reversal');
+        assert.ok(Math.abs(gap) <= 1, 'last message stays pinned');
+        assert.ok(Math.abs(videoHeight - before[0][1]) <= 1, 'video stays the same size');
+      });
+      await page.evaluate(() => keyboard.keyboardWillHide({}));
+      await page.waitForTimeout(330);
+      assert.deepEqual(await geometry(), before);
+      await page.locator('[data-margot-voltar]').tap();
+      await settled(page, '/messages');
+      assert.deepEqual(await page.evaluate(() => scrollLocks), [true, false]);
+    } finally { resume(); includeMedia = false; }
   });
   await page.context().close();
   page = await fresh();
