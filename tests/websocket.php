@@ -90,6 +90,22 @@ try {
     $gateway->onMessage($socketA, json_encode(['type' => 'connection_disconnect', 'destinatario_id' => $b]));
     check(!$connections->areConnected($a, $b), 'Desligar remove relação');
     check($socketB->last('connection_removed') !== null, 'Remoção propagada');
+
+    // Heys à distância: quem recebeu pode responder; quem iniciou não.
+    $continuation = new App\CMS\ConversationContinuation($db);
+    $initiator = $continuation->initiatorId($a, $b);
+    $respondent = $initiator === $a ? $b : $a;
+    $socketsById = [$a => $socketA, $b => $socketB];
+    // Heys anteriores deste ficheiro não devem contar para o intervalo de 30 s.
+    $db->runSQL("UPDATE notificacao SET criada_em = '2026-01-01 00:00:00' WHERE tipo = 'hey'");
+    $gateway->onMessage($socketB, json_encode(['type' => 'location', 'latitude' => 38.80, 'longitude' => -9.14, 'accuracy' => 5]));
+    $gateway->onMessage($socketsById[$initiator], json_encode(['type' => 'notify', 'destinatario_id' => $respondent]));
+    same(App\CMS\ConversationContinuation::HEY_OUT_OF_RADIUS, $socketsById[$initiator]->last('notification_not_delivered')['message'] ?? null,
+        'Quem iniciou não envia Hey fora do raio');
+    $gateway->onMessage($socketsById[$respondent], json_encode(['type' => 'notify', 'destinatario_id' => $initiator]));
+    check($socketsById[$respondent]->last('notification_sent') !== null, 'Quem recebeu responde com Hey fora do raio');
+    check($socketsById[$initiator]->last('notification') !== null, 'Hey de resposta entregue');
+    check($continuation->pendingFor($initiator, $respondent), 'Hey à distância cria pedido para quem iniciou');
     $gateway->onClose($socketA);
     $gateway->onClose($socketB);
 } finally {

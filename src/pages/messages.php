@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 $messages = $cms->getMessage();
 $access = $cms->getMessageAccess();
+$continuation = new App\CMS\ConversationContinuation($cms->getDatabase());
 $membroId = trim((string) ($session->id ?? ''));
 $outroId = trim((string) ($id ?? ''));
 $api = trim((string) ($_GET['api'] ?? ''));
@@ -129,10 +130,22 @@ try {
             $messages->markRead($membroId, $outroId);
         }
 
+        // Cartão "continuar a conversa": só para quem iniciou, com pedido pendente e já fora do raio.
+        $continuacaoPendente = false;
+        if (!$ligados) {
+            try {
+                $continuacaoPendente = $continuation->pendingFor($membroId, $outroId)
+                    && !$cms->getProfileAccess()->hasProximityPass($membroId, $outroId);
+            } catch (Throwable $erro) {
+                error_log('[continuation] ' . $erro->getMessage());
+            }
+        }
+
         echo $twig->render('chat.html', [
             'chat_fragment' => $fragment,
             'membro_id' => $membroId,
             'outro' => $outro,
+            'continuacao_pendente' => $continuacaoPendente,
             'mensagens' => $messages->history($membroId, $outroId, withPhoto: false)
         ]);
 
@@ -147,6 +160,36 @@ try {
         && !$ligados
     ) {
         conversaIndisponivel($twig, true);
+    }
+
+    if ($acao === 'continue_accept' || $acao === 'continue_decline') {
+        $aceitar = $acao === 'continue_accept';
+        $decidido = !$ligados && ($aceitar
+            ? $continuation->accept($membroId, $outroId)
+            : $continuation->decline($membroId, $outroId));
+
+        if (!$decidido && !($aceitar && $ligados)) {
+            json_response([
+                'success' => false,
+                'message' => 'Este pedido já não está disponível.'
+            ], 409);
+        }
+
+        if ($aceitar && $decidido) {
+            // A falha de push não deve desfazer a decisão já guardada.
+            foreach ([[$membroId, $outroId], [$outroId, $membroId]] as [$destinatario, $outro]) {
+                try {
+                    $cms->getPushNotification()->enqueueContinuation($destinatario, $outro);
+                } catch (Throwable $erro) {
+                    error_log('[continuation-push] ' . $erro->getMessage());
+                }
+            }
+        }
+
+        json_response([
+            'success' => true,
+            'accepted' => $aceitar
+        ]);
     }
 
     if ($acao === 'open_photo') {
@@ -279,29 +322,24 @@ try {
         ], 422);
     }
 
-    if (
-        !$ligados
-        && !$access->validProximityToken(
-            $membroId,
-            $outroId,
-            (string) ($_POST['profile_access_token'] ?? '')
-        )
-    ) {
-        json_response([
-            'success' => false,
-            'message' => 'Para continuar a conversar, têm de estar dentro dos 100 metros ou estar ligados na Margot.'
-        ], 403);
-    }
+    // Pares ligados conversam sem limites. Os restantes seguem ConversationContinuation:
+    // quem iniciou só envia dentro do raio; quem recebeu pode responder à distância.
+    $dentroDoRaio = $ligados || $access->validProximityToken(
+        $membroId,
+        $outroId,
+        (string) ($_POST['profile_access_token'] ?? '')
+    );
 
-    if (
-        !$ligados
-        && !$access->hasReply($membroId, $outroId)
-        && $access->sentBeforeReply($membroId, $outroId) >= 2
-    ) {
-        json_response([
-            'success' => false,
-            'message' => 'Já enviaste duas mensagens. Quando a outra pessoa responder ou te enviar um Hey, podes continuar.'
-        ], 429);
+    if (!$ligados) {
+        $regra = $continuation->check($membroId, $outroId, 'message', $dentroDoRaio);
+
+        if (!$regra['allowed']) {
+            json_response([
+                'success' => false,
+                'code' => $regra['reason'],
+                'message' => $regra['message']
+            ], $regra['status']);
+        }
     }
 
     $texto = trim((string) ($_POST['mensagem'] ?? ($_POST['texto'] ?? '')));
@@ -341,6 +379,14 @@ try {
         $media,
         $replyId
     );
+
+    if (!$ligados) {
+        try {
+            $continuation->recordSent($membroId, $outroId, 'message', $dentroDoRaio);
+        } catch (Throwable $erro) {
+            error_log('[continuation] ' . $erro->getMessage());
+        }
+    }
 
     // A falha de push não deve repetir uma mensagem já guardada.
     try {

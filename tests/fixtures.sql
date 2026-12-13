@@ -57,6 +57,19 @@ CREATE TABLE "ligacoes_membros" (
     PRIMARY KEY ("membro_a_id", "membro_b_id")
 );
 
+CREATE TABLE "conversas_continuacao" (
+    "membro_a_id" TEXT NOT NULL,
+    "membro_b_id" TEXT NOT NULL,
+    "iniciador_id" TEXT NOT NULL,
+    "pedido_por_id" TEXT NOT NULL,
+    "estado" TEXT NOT NULL DEFAULT 'pendente',
+    "mensagens_enviadas" INTEGER NOT NULL DEFAULT 0,
+    "heys_enviados" INTEGER NOT NULL DEFAULT 0,
+    "criada_em" TEXT NOT NULL,
+    "respondida_em" TEXT DEFAULT NULL,
+    PRIMARY KEY ("membro_a_id", "membro_b_id")
+);
+
 CREATE TABLE "localizacao_membro" (
     "membro_id" TEXT NOT NULL,
     "latitude" REAL DEFAULT NULL,

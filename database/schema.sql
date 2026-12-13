@@ -104,6 +104,24 @@ CREATE TABLE `hobbies` (
 -- --------------------------------------------------------
 
 --
+-- Estrutura da tabela `conversas_continuacao`
+--
+
+CREATE TABLE `conversas_continuacao` (
+  `membro_a_id` char(36) NOT NULL,
+  `membro_b_id` char(36) NOT NULL,
+  `iniciador_id` char(36) NOT NULL,
+  `pedido_por_id` char(36) NOT NULL,
+  `estado` enum('pendente','aceite','recusada') NOT NULL DEFAULT 'pendente',
+  `mensagens_enviadas` tinyint(3) UNSIGNED NOT NULL DEFAULT 0,
+  `heys_enviados` tinyint(3) UNSIGNED NOT NULL DEFAULT 0,
+  `criada_em` datetime NOT NULL,
+  `respondida_em` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Estrutura da tabela `ligacoes_membros`
 --
 
@@ -420,6 +438,13 @@ ALTER TABLE `fotos_perfil`
 ALTER TABLE `hobbies`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `nome` (`nome`);
+
+--
+-- Índices para tabela `conversas_continuacao`
+--
+ALTER TABLE `conversas_continuacao`
+  ADD PRIMARY KEY (`membro_a_id`,`membro_b_id`),
+  ADD KEY `idx_conversas_continuacao_b` (`membro_b_id`);
 
 --
 -- Índices para tabela `ligacoes_membros`

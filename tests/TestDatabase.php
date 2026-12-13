@@ -40,6 +40,10 @@ final class TestDatabase extends App\CMS\Database {
             $sql
         );
         $sql = preg_replace('/DATE_SUB\(\s*UTC_TIMESTAMP\(\),\s*INTERVAL (\d+) SECOND\s*\)/i', "datetime('now', '-$1 seconds')", $sql);
+        // Intervalo entre Heys (AuthenticatedWebSocket::autorizarHey).
+        $sql = preg_replace('/TIMESTAMPDIFF\(\s*SECOND,\s*NOW\(\),\s*DATE_ADD\(\s*criada_em,\s*INTERVAL (\d+) SECOND\s*\)\s*\)/i',
+            "CAST(strftime('%s', criada_em) + $1 - strftime('%s', 'now') AS INTEGER)", $sql);
+        $sql = preg_replace('/DATE_SUB\(\s*NOW\(\),\s*INTERVAL (\d+) SECOND\s*\)/i', "datetime('now', '-$1 seconds')", $sql);
         $sql = preg_replace_callback('/DATE_SUB\(\s*UTC_TIMESTAMP\([036]?\),\s*INTERVAL (\d+) (SECOND|MINUTE|HOUR|DAY)\s*\)/i',
             static fn($m) => "datetime('now', '-" . $m[1] . ' ' . strtolower($m[2]) . "s')", $sql);
         // UPDATE ... JOIN de MariaDB, equivalente apenas para este cancelamento.

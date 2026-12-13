@@ -221,6 +221,28 @@ final class PushNotification {
         );
     }
 
+    /** Aviso às duas pessoas quando quem iniciou aceita continuar a conversa à distância. */
+    public function enqueueContinuation(string $recipientId, string $otherId): int {
+        $recipientId = $this->validMemberId($recipientId);
+        $otherId = $this->validMemberId($otherId);
+        $other = $this->memberPreview($otherId);
+
+        return $this->enqueue(
+            $recipientId,
+            'message',
+            'Podem continuar a conversar',
+            'Já não estás perto de ' . $other['name'] . ', mas a conversa continua aberta a qualquer distância.',
+            '/messages/' . rawurlencode($otherId),
+            [
+                'type' => 'continuation',
+                'from_member_id' => $otherId,
+                'from_name' => $other['name'],
+                'from_photo' => $other['photo']
+            ],
+            'continuation:' . $recipientId . ':' . $otherId . ':' . gmdate('YmdHis')
+        );
+    }
+
     public function enqueueReaction(string $senderId, string $recipientId, int $messageId, string $emoji, string $version): int {
         $senderId = $this->validMemberId($senderId);
         $recipientId = $this->validMemberId($recipientId);

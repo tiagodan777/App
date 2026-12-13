@@ -111,7 +111,7 @@ final class ProfileAccess {
         )->fetchColumn();
     }
 
-    private function hasProximityPass(string $viewerId, string $profileId): bool {
+    public function hasProximityPass(string $viewerId, string $profileId): bool {
         return (bool) $this->db->runSQL(
             'SELECT 1
                 FROM token

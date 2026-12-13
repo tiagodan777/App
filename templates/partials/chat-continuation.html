@@ -1,0 +1,44 @@
+{% if continuacao_pendente|default(false) %}
+<section
+    id="chat-continuacao"
+    class="chat-continuacao"
+    aria-labelledby="chat-continuacao-titulo"
+    data-continuacao-url="{{ doc_root }}messages/{{ outro.id }}"
+>
+    <img
+        class="chat-continuacao-foto"
+        src="{{ outro.foto_url }}"
+        alt=""
+        onerror="this.onerror=null;this.src='{{ doc_root }}imagens/fotos-perfil/default.webp';"
+        draggable="false"
+    >
+
+    <div class="chat-continuacao-pergunta">
+        <h2 id="chat-continuacao-titulo">
+            <strong translate="no">{{ outro.nome }}</strong>
+            <span>quer continuar a conversa</span>
+        </h2>
+        <p>Já não estão perto um do outro, mas quer continuar a falar contigo. Se aceitares, podem conversar a qualquer distância.</p>
+        <div class="chat-continuacao-botoes">
+            <button type="button" class="chat-continuacao-principal" data-continuacao="aceitar">Continuar a conversar</button>
+            <button type="button" class="chat-continuacao-secundario" data-continuacao="recusar">Recusar</button>
+        </div>
+    </div>
+
+    <div class="chat-continuacao-confirmar" hidden>
+        <h2>Tens a certeza?</h2>
+        <p>Só poderão voltar a conversar quando voltarem a estar próximos.</p>
+        <div class="chat-continuacao-botoes">
+            <button type="button" class="chat-continuacao-perigo" data-continuacao="confirmar-recusa">Recusar</button>
+            <button type="button" class="chat-continuacao-secundario" data-continuacao="voltar">Voltar</button>
+        </div>
+    </div>
+
+    <div class="chat-continuacao-feito" role="status" hidden>
+        <h2>Podem continuar a conversar</h2>
+        <p>A conversa fica aberta a qualquer distância.</p>
+    </div>
+
+    <p class="chat-continuacao-erro" role="alert" hidden></p>
+</section>
+{% endif %}

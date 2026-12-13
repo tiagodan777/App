@@ -100,6 +100,10 @@ final class Locale {
         if ($type === 'message' && isset($data['reaction_emoji'])) {
             return [$title, 'Reacted with ' . (string) $data['reaction_emoji'] . ' to your message.'];
         }
+        if (($data['type'] ?? '') === 'continuation') {
+            return ['You can keep talking', 'You\'re no longer near ' . (string) ($data['from_name'] ?? '')
+                . ', but your chat stays open at any distance.'];
+        }
         if ($type === 'hey') {
             $title = (string) ($data['from_name'] ?? '') . ' sent you a Hey!';
         } elseif ($type === 'nearby') {

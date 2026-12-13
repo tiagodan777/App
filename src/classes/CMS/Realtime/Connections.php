@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\CMS\Realtime;
 
+use App\CMS\ConversationContinuation;
 use App\CMS\MemberConnection;
 use App\CMS\PushNotification;
 use Ratchet\ConnectionInterface;
@@ -40,10 +41,19 @@ trait Connections {
             $this->enviarEstadosIndividuais();
             return;
         }
-        if (!(new MemberConnection($this->getDatabase()))->areConnected($remetenteId, $destinatarioId) && !$this->estaoDentroDoRaio($remetenteId, $destinatarioId)) {
-            $this->enviarErroHey($from, $destinatarioId, 'Esta pessoa já não está dentro do raio disponível.');
-            $this->enviarEstadosIndividuais();
-            return;
+        // Pares ligados enviam sem limites. Os restantes seguem ConversationContinuation: quem
+        // iniciou só envia dentro do raio (2 Heys até haver resposta); quem recebeu pode responder à distância.
+        $databaseRegras = $this->getDatabase();
+        $ligados = (new MemberConnection($databaseRegras))->areConnected($remetenteId, $destinatarioId);
+        $dentroDoRaio = $ligados || $this->estaoDentroDoRaio($remetenteId, $destinatarioId);
+        $continuacao = $ligados ? null : new ConversationContinuation($databaseRegras);
+        if ($continuacao !== null) {
+            $regra = $continuacao->check($remetenteId, $destinatarioId, 'hey', $dentroDoRaio);
+            if (!$regra['allowed']) {
+                $this->enviarErroHey($from, $destinatarioId, $regra['message']);
+                if ($regra['reason'] === 'out_of_radius') $this->enviarEstadosIndividuais();
+                return;
+            }
         }
         $ligacoesDestinatario = $this->ligacoesPorMembro[$destinatarioId] ?? [];
         $destinatario = $this->pessoas[$destinatarioId] ?? $this->obterPessoaParaInteracao($destinatarioId);
@@ -52,6 +62,13 @@ trait Connections {
             return;
         }
         $notificacaoId = $this->guardarNotificacao($remetenteId, $destinatarioId);
+        if ($continuacao !== null) {
+            try {
+                $continuacao->recordSent($remetenteId, $destinatarioId, 'hey', $dentroDoRaio);
+            } catch (\Throwable $erroContinuacao) {
+                echo sprintf("[HEY CONTINUATION ERROR] %s\n", $erroContinuacao->getMessage());
+            }
+        }
         try {
             $databasePush = $this->getDatabase();
             (new PushNotification($databasePush))->enqueueHey($remetenteId, $destinatarioId, $notificacaoId);

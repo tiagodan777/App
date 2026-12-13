@@ -536,6 +536,21 @@
   "Foi iniciado um novo pedido de localização.": "A new location request has started.",
   "Não foi possível abrir as definições.": "Unable to open settings.",
   "Não foi indicado o estado de visibilidade.": "No visibility status was provided.",
-  "O token CSRF não está disponível.": "The security token is unavailable."
+  "O token CSRF não está disponível.": "The security token is unavailable.",
+  "quer continuar a conversa": "wants to keep talking",
+  "Já não estão perto um do outro, mas quer continuar a falar contigo. Se aceitares, podem conversar a qualquer distância.": "You're no longer near each other, but they'd like to keep talking with you. If you accept, you can chat from any distance.",
+  "Continuar a conversar": "Keep talking",
+  "Recusar": "Decline",
+  "Tens a certeza?": "Are you sure?",
+  "Só poderão voltar a conversar quando voltarem a estar próximos.": "You'll only be able to talk again when you're near each other.",
+  "Podem continuar a conversar": "You can keep talking",
+  "A conversa fica aberta a qualquer distância.": "Your chat stays open at any distance.",
+  "Este pedido já não está disponível.": "This request is no longer available.",
+  "Não foi possível guardar a tua resposta. Tenta novamente.": "Unable to save your answer. Try again.",
+  "Para continuar a conversar, têm de estar perto um do outro ou estar ligados na Margot.": "To keep talking, you need to be near each other or connected on Margot.",
+  "Já não estão perto. Só poderão voltar a conversar quando voltarem a estar próximos.": "You're no longer nearby. You'll be able to talk again when you're near each other.",
+  "Já enviaste dois Heys. Quando a outra pessoa responder, podes continuar.": "You've already sent two Heys. When the other person replies, you can continue.",
+  "Já enviaste duas mensagens. Podes continuar quando a outra pessoa aceitar ou quando voltarem a estar perto.": "You've already sent two messages. You can continue when the other person accepts or when you're near each other again.",
+  "Já enviaste dois Heys. Podes continuar quando a outra pessoa aceitar ou quando voltarem a estar perto.": "You've already sent two Heys. You can continue when the other person accepts or when you're near each other again."
 });
 })(window);

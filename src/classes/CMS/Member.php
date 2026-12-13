@@ -450,6 +450,8 @@ class Member {
             ['DELETE FROM bloqueados WHERE pessoa_bloqueou_id = :id1 OR pessoa_bloqueada_id = :id2', $pair],
             ['DELETE FROM denuncias WHERE membro_denuncia = :id1 OR membro_denunciado = :id2', $pair],
             ['DELETE FROM ligacoes_membros WHERE membro_a_id = :id1 OR membro_b_id = :id2', $pair],
+            ...(ConversationContinuation::available($this->db)
+                ? [['DELETE FROM conversas_continuacao WHERE membro_a_id = :id1 OR membro_b_id = :id2', $pair]] : []),
             ['DELETE FROM membro_hoje WHERE membro_id = :id', $one],
             ['DELETE FROM estado_app_membro WHERE membro_id = :id', $one],
             ['DELETE FROM localizacoes WHERE membro_id = :id', $one],

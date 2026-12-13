@@ -1,0 +1,118 @@
+/* Cartão discreto "continuar a conversa", ao estilo dos cartões do iOS (AirPods, links). */
+.chat-continuacao {
+    flex: none;
+    position: relative;
+    margin: 6px 12px 8px;
+    padding: 18px 18px 14px;
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    text-align: center;
+    border: 1px solid var(--line, #17171b18);
+    border-radius: 30px;
+    background: color-mix(in srgb, var(--surface, #fff) 88%, transparent);
+    -webkit-backdrop-filter: saturate(180%) blur(22px);
+    backdrop-filter: saturate(180%) blur(22px);
+    box-shadow: 0 12px 36px #0000001f, 0 1px 3px #00000014;
+    color: var(--text, #17171b);
+    transform-origin: 50% 100%;
+    animation: chat-continuacao-entrar 520ms cubic-bezier(.2, 1.25, .35, 1) both;
+}
+
+.chat-continuacao.a-sair {
+    animation: chat-continuacao-sair 260ms cubic-bezier(.4, 0, 1, 1) both;
+    pointer-events: none;
+}
+
+.chat-continuacao-foto {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    object-fit: cover;
+    box-shadow: 0 4px 14px #00000024;
+}
+
+.chat-continuacao-pergunta,
+.chat-continuacao-confirmar,
+.chat-continuacao-feito {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+}
+
+.chat-continuacao h2 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -.01em;
+}
+
+.chat-continuacao p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--text-muted, #767680);
+}
+
+.chat-continuacao-botoes {
+    display: grid;
+    gap: 4px;
+    margin-top: 8px;
+}
+
+.chat-continuacao button {
+    min-height: 46px;
+    border: 0;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 160ms ease, opacity 160ms ease;
+}
+
+.chat-continuacao button:active {
+    transform: scale(.97);
+}
+
+.chat-continuacao button:disabled {
+    opacity: .55;
+}
+
+.chat-continuacao-principal {
+    background: #7657ff;
+    color: #fff;
+}
+
+.chat-continuacao-secundario {
+    background: transparent;
+    color: var(--text-muted, #767680);
+}
+
+.chat-continuacao-perigo {
+    background: #ff3b3014;
+    color: #e5342b;
+}
+
+.chat-continuacao-erro {
+    color: #e5342b !important;
+    font-size: 13px !important;
+}
+
+@keyframes chat-continuacao-entrar {
+    from { opacity: 0; transform: translateY(28px) scale(.94); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes chat-continuacao-sair {
+    to { opacity: 0; transform: translateY(16px) scale(.96); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chat-continuacao,
+    .chat-continuacao.a-sair {
+        animation-duration: 1ms;
+    }
+}

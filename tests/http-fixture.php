@@ -37,6 +37,10 @@ namespace {
     if (!isset($_GET['unconnected'])) $cms->getMemberConnection()->connect($a,$b);
     if (isset($_GET['blocked'])) $cms->getSafety()->block($b,$a);
     $cms->getMessage()->send($b,$a,'Mensagem de teste',[]);
+    // Pedido pendente em que A (a sessão) iniciou e B respondeu à distância.
+    if (isset($_GET['continuation'])) $db->runSQL("INSERT INTO conversas_continuacao
+        (membro_a_id,membro_b_id,iniciador_id,pedido_por_id,estado,mensagens_enviadas,heys_enviados,criada_em)
+        VALUES (:a,:b,:a2,:b2,'pendente',1,0,'2026-12-01 10:00:00')", ['a'=>$a,'b'=>$b,'a2'=>$a,'b2'=>$b]);
     $session=$cms->getSession(); $session->id=isset($_GET['guest'])?'':$a;
     $_SESSION['id']=$session->id; $_SESSION['csrf_token']=str_repeat('c',64);
     $cookie=$cms->getCookie(); $push_config=[]; $email_config=['admin_email'=>'noreply@example.test'];

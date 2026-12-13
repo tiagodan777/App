@@ -292,6 +292,45 @@ export async function testHttp(run) {
 
     add('Logout', 'logout', 303, { method: 'POST' });
 
+    // Continuar a conversa à distância (sem ligação e sem token de proximidade).
+    add('Quem recebeu responde à distância', 'messages', 201, {
+        method: 'POST',
+        query: { target: B, unconnected: '1' },
+        form: { mensagem: 'Olá de longe' },
+        success: true
+    });
+
+    add('Cartão de continuação no chat', 'messages', 200, {
+        query: { target: B, unconnected: '1', continuation: '1' },
+        field: ['continuacao_pendente', true]
+    });
+
+    add('Sem cartão quando estão ligados', 'messages', 200, {
+        query: { target: B, continuation: '1' },
+        field: ['continuacao_pendente', false]
+    });
+
+    add('Aceitar continuação', 'messages', 200, {
+        method: 'POST',
+        query: { target: B, unconnected: '1', continuation: '1' },
+        form: { action: 'continue_accept' },
+        success: true
+    });
+
+    add('Recusar continuação', 'messages', 200, {
+        method: 'POST',
+        query: { target: B, unconnected: '1', continuation: '1' },
+        form: { action: 'continue_decline' },
+        success: true
+    });
+
+    add('Aceitar sem pedido', 'messages', 409, {
+        method: 'POST',
+        query: { target: B, unconnected: '1' },
+        form: { action: 'continue_accept' },
+        success: false
+    });
+
     add('Enviar mensagem', 'messages', 201, {
         method: 'POST',
         query: { target: B },
