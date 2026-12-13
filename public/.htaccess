@@ -16,6 +16,15 @@ Options -Indexes
 # Rejeita pedidos superiores a 110 MB antes de chegarem ao PHP
 LimitRequestBody 115343360
 
+# JS e CSS com margot_file no URL: o URL muda sempre que o ficheiro muda
+# (LanguageTemplateLoader), por isso o telemóvel pode guardá-los um ano sem
+# voltar a perguntar ao servidor. Os URLs sem margot_file ficam como antes.
+<FilesMatch "\.(js|css)$">
+    <If "%{QUERY_STRING} =~ /(^|&)margot_file=[0-9a-z]+/">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+</FilesMatch>
+
 # Obriga o navegador a utilizar HTTPS
 Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
 

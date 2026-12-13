@@ -230,18 +230,30 @@ final class LanguageTemplateLoader implements LoaderInterface
             $code = substr_replace($code, $scripts, $position, 0);
         }
 
-        if ($this->webRelease !== '') {
-            // Apply to local template assets; preserve existing resource query strings.
-            $code = preg_replace_callback(
-                '~(\{\{\s*doc_root\s*\}\}(?:js|estilos)/[^"\'\s<>?]+\.(?:js|css))(\?[^"\'\s<>]*)?(?=["\'])~',
-                function (array $match): string {
-                    $query = $match[2] ?? '';
-                    return $match[1] . $query . ($query === '' ? '?' : '&')
-                        . 'margot_release=' . $this->webRelease;
-                },
-                $code
-            ) ?? $code;
+        // Apply to local template assets; preserve existing resource query strings.
+        // margot_file muda sempre que o ficheiro muda, por isso o .htaccess pode
+        // deixar o telemóvel guardar estes URLs sem voltar a perguntar ao servidor.
+        $code = preg_replace_callback(
+            '~(\{\{\s*doc_root\s*\}\}((?:js|estilos)/[^"\'\s<>?]+\.(?:js|css)))(\?[^"\'\s<>]*)?(?=["\'])~',
+            function (array $match): string {
+                $extra = [];
+                if ($this->webRelease !== '') {
+                    $extra[] = 'margot_release=' . $this->webRelease;
+                }
+                $stamp = $this->assetStamp($match[2]);
+                if ($stamp !== '') {
+                    $extra[] = 'margot_file=' . $stamp;
+                }
+                if (!$extra) {
+                    return $match[0];
+                }
+                $query = $match[3] ?? '';
+                return $match[1] . $query . ($query === '' ? '?' : '&') . implode('&', $extra);
+            },
+            $code
+        ) ?? $code;
 
+        if ($this->webRelease !== '') {
             if ($name === 'layout.html') {
                 $code = str_replace(
                     '</head>',
@@ -258,6 +270,27 @@ final class LanguageTemplateLoader implements LoaderInterface
             $source->getName(),
             $source->getPath()
         );
+    }
+
+    /** @var array<string, string> */
+    private array $assetStamps = [];
+
+    /** Data e tamanho do ficheiro: o deploy (git) muda-os sempre que o conteúdo muda. */
+    private function assetStamp(string $asset): string
+    {
+        if (isset($this->assetStamps[$asset])) {
+            return $this->assetStamps[$asset];
+        }
+        $stamp = '';
+        if (!str_contains($asset, '..')) {
+            $path = dirname(__DIR__, 3) . '/public/' . $asset;
+            $mtime = @filemtime($path);
+            $size = @filesize($path);
+            if ($mtime !== false && $size !== false) {
+                $stamp = base_convert((string) $mtime, 10, 36) . base_convert((string) $size, 10, 36);
+            }
+        }
+        return $this->assetStamps[$asset] = $stamp;
     }
 
     public function getCacheKey(string $name): string
