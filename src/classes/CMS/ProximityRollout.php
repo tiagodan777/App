@@ -39,6 +39,19 @@ final class ProximityRollout {
         return $mode === 'testers' && in_array($member, self::settings()['testers'] ?? [], true);
     }
 
+    /** "Casa" (HomeLocation): por membro. Variável de ambiente MARGOT_HOME tem prioridade. */
+    public static function homeMode(): string {
+        $env = strtolower(trim((string) (getenv('MARGOT_HOME') ?: '')));
+        $mode = $env !== '' ? $env : strtolower((string) (self::settings()['home'] ?? 'off'));
+        return in_array($mode, ['off', 'testers', 'all'], true) ? $mode : 'off';
+    }
+
+    public static function homeEnabledFor(string $member): bool {
+        $mode = self::homeMode();
+        if ($mode === 'all') return true;
+        return $mode === 'testers' && in_array($member, self::settings()['testers'] ?? [], true);
+    }
+
     public static function presenceMaxTtl(): int {
         $ttl = (int) (self::settings()['presence_max_ttl'] ?? 3600);
         return max(LocationPresence::MIN_TTL, min(4 * 3600, $ttl));

@@ -58,12 +58,19 @@ final class PushProvider {
         }
         $environment = (string) ($job['ambiente'] ?? 'production');
         $host = $environment === 'sandbox' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
+        $silent = self::isSilentType($job);
+        $aps = [
+            'alert' => ['title' => (string) ($job['titulo'] ?? 'Margot'), 'body' => (string) ($job['corpo'] ?? '')],
+            'sound' => 'default',
+            'thread-id' => 'margot-' . (string) ($job['tipo'] ?? 'activity')
+        ];
+        if ($silent) {
+            // Sem "sound": sem som nem vibração. "passive": vai para a central sem acender o ecrã.
+            unset($aps['sound']);
+            $aps['interruption-level'] = 'passive';
+        }
         $payload = [
-            'aps' => [
-                'alert' => ['title' => (string) ($job['titulo'] ?? 'Margot'), 'body' => (string) ($job['corpo'] ?? '')],
-                'sound' => 'default',
-                'thread-id' => 'margot-' . (string) ($job['tipo'] ?? 'activity')
-            ],
+            'aps' => $aps,
             'url' => (string) ($job['url'] ?? '/'),
             'type' => (string) ($job['tipo'] ?? 'activity')
         ];
@@ -78,10 +85,14 @@ final class PushProvider {
             'authorization: bearer ' . $authorization,
             'apns-topic: ' . $topic,
             'apns-push-type: alert',
-            'apns-priority: 10',
+            'apns-priority: ' . ($silent ? '5' : '10'),
             'apns-expiration: ' . (time() + 86400),
             'content-type: application/json'
         ];
+        if ($silent) {
+            // Um aviso novo da casa substitui o anterior na central de notificações.
+            $headers[] = 'apns-collapse-id: margot-' . (string) $job['tipo'];
+        }
         $response = $this->apnsRequest($host, $deviceToken, $headers, $json);
         if ($response['network_error'] !== '') {
             return ['success' => false, 'permanent' => false, 'error' => 'apns_network_' . $response['network_error']];
@@ -153,6 +164,20 @@ final class PushProvider {
         foreach ($job['dados'] ?? [] as $key => $value) {
             $data[(string) $key] = (string) $value;
         }
+        $androidNotification = [
+            'channel_id' => $this->androidChannelForJob($job),
+            'icon' => 'ic_stat_margot',
+            'sound' => 'default'
+        ];
+        $silent = self::isSilentType($job);
+        if ($silent) {
+            // Canal margot_home (importância baixa): sem som nem vibração, só na central.
+            unset($androidNotification['sound']);
+            $androidNotification['tag'] = 'margot_' . (string) $job['tipo'];
+            $androidNotification['notification_priority'] = 'PRIORITY_LOW';
+            $androidNotification['default_sound'] = false;
+            $androidNotification['default_vibrate_timings'] = false;
+        }
         $payload = [
             'message' => [
                 'token' => $deviceToken,
@@ -162,13 +187,9 @@ final class PushProvider {
                 ],
                 'data' => $data,
                 'android' => [
-                    'priority' => 'high',
+                    'priority' => $silent ? 'normal' : 'high',
                     'ttl' => '86400s',
-                    'notification' => [
-                        'channel_id' => $this->androidChannelForJob($job),
-                        'icon' => 'ic_stat_margot',
-                        'sound' => 'default'
-                    ]
+                    'notification' => $androidNotification
                 ]
             ]
         ];
@@ -236,8 +257,14 @@ final class PushProvider {
             'hey' => 'margot_hey',
             'message' => 'margot_message',
             'nearby' => 'margot_nearby',
+            'home', 'home_ask' => 'margot_home',
             default => 'margot_activity'
         };
+    }
+
+    /** Avisos da "Casa": sempre silenciosos (sem som, sem vibração, sem acender o ecrã). */
+    public static function isSilentType(array $job): bool {
+        return in_array((string) ($job['tipo'] ?? ''), ['home', 'home_ask'], true);
     }
 
     private function fcmAccessToken(array $serviceAccount, string $serviceAccountFile): string {

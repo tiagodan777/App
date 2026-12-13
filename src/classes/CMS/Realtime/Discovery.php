@@ -11,6 +11,7 @@ use App\CMS\LocationSample;
 use App\CMS\TemporalProximity;
 use App\CMS\PushNotification;
 use App\CMS\NearbyPresenceNotification;
+use App\CMS\HomeLocation;
 use App\Validate\Validate;
 use PDO;
 use Ratchet\ConnectionInterface;
@@ -20,6 +21,8 @@ trait Discovery {
     private array $nearbyConfirmation = [];
     private int $nearbyPrunedAt = 0;
     private ?TemporalProximity $temporalProximity = null;
+    /** "Casa": quem está escondido por estar em casa (nunca a casa em si). */
+    private array $ocultosEmCasa = [];
 
     private function locationTimeline(): TemporalProximity {
         return $this->temporalProximity ??= new TemporalProximity();
@@ -260,6 +263,11 @@ trait Discovery {
                 true,$visivel,$capturedAt,'foreground');
             if (!$accepted) return false;
             echo sprintf("[LOCATION PERSIST] %s gravado na BD. Visível=%s\n", $membroId, $visivel ? 'sim' : 'não');
+            try {
+                // "Casa": só lê a posição já guardada; nunca altera a posição nem a visibilidade manual.
+                (new HomeLocation($database, new PushNotification($database)))
+                    ->observe($membroId, $latitude, $longitude, $accuracy);
+            } catch (\Throwable $homeError) { error_log('[LOCATION HOME] ' . get_class($homeError)); }
             $posicaoNova = $visivel ? ['latitude' => $latitude, 'longitude' => $longitude] : null;
             /*
              * Isto faz com que a chegada/movimento desta pessoa
@@ -380,6 +388,9 @@ trait Discovery {
                     if ($this->membrosEstaoBloqueadosNoCache($membroId, $outroMembroId)) {
                         continue;
                     }
+                    if (isset($this->ocultosEmCasa[$outroMembroId])) {
+                        continue;
+                    }
                     if (($pessoa['faixa_etaria'] ?? null) !== $minhaFaixaEtaria) {
                         continue;
                     }
@@ -451,7 +462,13 @@ trait Discovery {
         $statement->execute($parameters);
         $visiveisAgora = [];
         $localizacoesAgora = [];
-        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        try {
+            $this->ocultosEmCasa = HomeLocation::hiddenAmong($this->getDatabase(), array_column($rows, 'membro_id'));
+        } catch (\Throwable $erro) {
+            echo sprintf("[HOME CACHE ERROR] %s\n", get_class($erro));
+        }
+        foreach ($rows as $row) {
             $memberId = (string) $row['membro_id'];
             $active = (bool) $row['localizacao_ativa'];
             $visible = $active && (bool) $row['visivel'];
@@ -493,7 +510,9 @@ trait Discovery {
             }
             $this->locationTimeline()->observe($memberId, $this->localizacoes[$memberId]);
             $this->faixaEtariaPorMembro[$memberId] = $ageGroup;
-            if (!$visible) {
+            // "Casa": só se sobrepõe ao mostrar a outros. O estado das ligações do próprio e a
+            // escolha manual (visivel) ficam intactos.
+            if (!$visible || isset($this->ocultosEmCasa[$memberId])) {
                 unset($this->pessoas[$memberId]);
                 continue;
             }

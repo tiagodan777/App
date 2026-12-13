@@ -182,6 +182,17 @@ try {
             error_log('[background-location-presence] ' . $erroPresenca->getMessage());
         }
     }
+    if (isset($dados['latitude'], $dados['longitude']) && is_numeric($dados['latitude']) && is_numeric($dados['longitude'])) {
+        try {
+            // "Casa": só lê a posição já aceite; nunca altera a posição nem a visibilidade manual.
+            (new \App\CMS\HomeLocation($cms->getDatabase(), $cms->getPushNotification()))->observe(
+                $membroId, (float) $dados['latitude'], (float) $dados['longitude'],
+                is_numeric($dados['accuracy'] ?? null) ? (float) $dados['accuracy'] : $precisao);
+        } catch (Throwable $erroCasa) {
+            // A posição já foi guardada; a casa é só um extra.
+            error_log('[background-location-home] ' . get_class($erroCasa));
+        }
+    }
     try {
         $posicaoNova = $nearby->locationSnapshot($membroId);
         $nearby->processLocationChange($membroId, $posicaoAnterior, $posicaoNova);

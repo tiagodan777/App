@@ -190,3 +190,39 @@
         flex-basis: 36px;
     }
 }
+/* "Casa" */
+.home-settings h2 { margin-bottom: 6px; }
+.home-settings-intro,
+.home-settings-state { margin: 0 0 12px; opacity: 0.75; line-height: 1.45; }
+.home-settings-state { opacity: 1; font-weight: 600; }
+.home-settings-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 6px; }
+.home-settings button {
+    min-height: 42px;
+    padding: 0 16px;
+    border: 1px solid #8885;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.home-settings-actions button:first-child { border-color: transparent; background: #e12346; color: #fff; }
+.home-settings-delete { color: #b4233c !important; }
+.home-settings select {
+    min-height: 36px;
+    padding: 0 10px;
+    border: 1px solid #8885;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+.home-settings-test { width: 100%; margin-top: 6px; }
+.home-settings-message { min-height: 1.2em; margin: 10px 0 0; font-size: 14px; }
+.home-settings-message[data-tipo="erro"] { color: #b4233c; }
+.home-settings[aria-busy="true"] button,
+.home-settings[aria-busy="true"] input,
+.home-settings[aria-busy="true"] select { pointer-events: none; opacity: 0.6; }
+.home-settings [hidden],
+.home-settings[hidden] { display: none !important; }

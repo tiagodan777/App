@@ -468,6 +468,11 @@ class Member {
             ['DELETE FROM localizacoes WHERE membro_id = :id', $one],
             ['DELETE FROM token WHERE membro_id = :id', $one],
             ['DELETE FROM localizacao_membro WHERE membro_id = :id', $one],
+            ...(HomeLocation::available($this->db) ? [
+                ['DELETE FROM casa_membro WHERE membro_id = :id', $one],
+                ['DELETE FROM casa_pergunta WHERE membro_id = :id', $one],
+                ['DELETE FROM casa_noites WHERE membro_id = :id', $one]
+            ] : []),
             ['DELETE FROM membros_gostos WHERE membro_id = :id', $one],
             ['DELETE FROM fotos_perfil WHERE membro_id = :id', $one]
         ];

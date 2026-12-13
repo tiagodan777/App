@@ -555,6 +555,20 @@
   "Esta pessoa quer continuar a conversa à distância. Aceita o pedido no chat para poderem continuar.": "This person wants to keep talking from a distance. Accept the request in the chat to continue.",
   "A escrever…": "Typing…",
   "A gravar uma mensagem de voz…": "Recording a voice message…",
-  "A tirar uma fotografia ou vídeo…": "Taking a photo or video…"
+  "A tirar uma fotografia ou vídeo…": "Taking a photo or video…",
+  "Casa": "Home",
+  "Em casa ficas invisível na Margot. Só tu sabes onde é: a tua casa nunca é mostrada a ninguém.": "At home you're invisible on Margot. Only you know where it is: your home is never shown to anyone.",
+  "Usar o sítio onde estou agora": "Use where I am now",
+  "Apagar casa": "Delete home",
+  "Ficar invisível em casa": "Stay invisible at home",
+  "Não muda o que escolhes no menu fora de casa.": "It doesn't change what you choose in the menu away from home.",
+  "Tamanho da casa": "Home size",
+  "Distância à volta do sítio guardado.": "Distance around the saved place.",
+  "Ver como ficam as notificações": "Preview the notifications",
+  "Invisível em casa": "Invisible at home",
+  "Invisível em casa. Ficar visível até saíres": "Invisible at home. Stay visible until you leave",
+  "Visível até saíres de casa. Voltar a ficar invisível": "Visible until you leave home. Go invisible again",
+  "Estás visível até saíres de casa.": "You're visible until you leave home.",
+  "Voltaste a ficar invisível em casa.": "You're invisible at home again."
 });
 })(window);

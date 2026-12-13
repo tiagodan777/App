@@ -44,6 +44,15 @@ try {
             isset($data['app_version']) ? (string) $data['app_version'] : null,
             isset($data['language']) && is_string($data['language']) ? $data['language'] : 'pt'
         );
+        if (is_bool($data['silent_home'] ?? null)) {
+            try {
+                // "Casa": só Android com o canal silencioso confirmado recebe esses avisos.
+                (new App\CMS\HomeLocation($cms->getDatabase()))
+                    ->confirmSilentChannel($platform, $installationId, $data['silent_home']);
+            } catch (Throwable $error) {
+                error_log('[push-device-home] ' . get_class($error));
+            }
+        }
         json_response(['success' => true]);
     }
     if ($action === 'unregister') {

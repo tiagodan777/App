@@ -219,7 +219,13 @@ final class NearbyPresenceNotification {
             'member_block_2' => $memberId
         ]);
         $count = 0;
-        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        // "Casa": quem está escondido em casa não conta para os outros.
+        $hiddenAtHome = HomeLocation::hiddenAmong($this->db, array_column($rows, 'membro_id'));
+        foreach ($rows as $row) {
+            if (isset($hiddenAtHome[(string) ($row['membro_id'] ?? '')])) {
+                continue;
+            }
             $otherLatitude = (float) ($row['latitude'] ?? 0);
             $otherLongitude = (float) ($row['longitude'] ?? 0);
             if (

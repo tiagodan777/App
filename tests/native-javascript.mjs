@@ -162,4 +162,34 @@ for (const platform of ['ios','android']) {
     e.preferences.notificacoes=true;e.event('margot:preferencias-alteradas',{notificacoes:true});await flush();
     check(e.calls.includes('push.register'),'Ativar preferência regista push');
 }
+{
+    // "Casa": canal Android silencioso, confirmado ao servidor só se existir com importância baixa.
+    const channels=[];
+    const e=environment('android');
+    Object.assign(e.window.Capacitor.Plugins.PushNotifications,{
+        async listChannels(){return {channels:channels.map(c=>({...c}))};},
+        async createChannel(channel){channels.push(channel);}
+    });
+    e.load('push-notifications.js');await e.ready();
+    for (let i=0;i<10;i++) await flush();
+    const home=channels.find(c=>c.id==='margot_home');
+    check(home,'Casa: canal margot_home criado');
+    same(home.importance,2,'Casa: canal de importância baixa (sem som)');
+    same(home.vibration,false,'Casa: canal sem vibração');
+    same(channels.filter(c=>c.id!=='margot_home').every(c=>c.importance===4),true,'Outros canais continuam iguais');
+    e.listeners.registration({value:'FCM-token-de-teste-com-comprimento'});await flush();
+    same(JSON.parse(e.requests.find(r=>r.url==='/push-device/').config.body).silent_home,true,'Casa: canal confirmado ao servidor');
+}
+{
+    const e=environment('android');e.load('push-notifications.js');await e.ready();
+    for (let i=0;i<10;i++) await flush();
+    e.listeners.registration({value:'FCM-token-de-teste-com-comprimento'});await flush();
+    same(JSON.parse(e.requests.find(r=>r.url==='/push-device/').config.body).silent_home,false,
+        'Casa: sem canal confirmado, o servidor não envia avisos que tocariam');
+}
+{
+    const e=environment('ios');e.load('push-notifications.js');await e.ready();
+    e.listeners.registration({value:'a'.repeat(64)});await flush();
+    same('silent_home' in JSON.parse(e.requests.find(r=>r.url==='/push-device/').config.body),false,'Casa: iOS não precisa de canal');
+}
 console.log(`OK: ${checks} verificações JS de push/localização (plugins e HTTP simulados).`);

@@ -5,7 +5,7 @@
 {% block styles %}
     <link
         rel="stylesheet"
-        href="{{ doc_root }}estilos/settings.css?v=20260927-invite"
+        href="{{ doc_root }}estilos/settings.css?v=20261213-casa-1"
         data-margot-page-style
     >
 {% endblock %}
@@ -55,6 +55,47 @@
             </label>
 
             <p data-reminder-error role="alert"></p>
+        </section>
+
+        <section class="reminder-settings home-settings" aria-labelledby="home-title" data-home-settings hidden>
+            <h2 id="home-title">Casa</h2>
+
+            <p class="home-settings-intro">
+                Em casa ficas invisível na Margot. Só tu sabes onde é: a tua casa nunca é mostrada a ninguém.
+            </p>
+
+            <p class="home-settings-state" data-home-state aria-live="polite"></p>
+
+            <div class="home-settings-actions">
+                <button type="button" data-home-save>Usar o sítio onde estou agora</button>
+                <button type="button" class="home-settings-delete" data-home-delete data-home-when-set hidden>Apagar casa</button>
+            </div>
+
+            <label data-home-when-set hidden>
+                <span>
+                    Ficar invisível em casa
+                    <small>Não muda o que escolhes no menu fora de casa.</small>
+                </span>
+
+                <input type="checkbox" data-home-invisible>
+            </label>
+
+            <label data-home-when-set hidden>
+                <span>
+                    Tamanho da casa
+                    <small>Distância à volta do sítio guardado.</small>
+                </span>
+
+                <select data-home-radius>
+                    <option value="100">100 m</option>
+                    <option value="200">200 m</option>
+                    <option value="400">400 m</option>
+                </select>
+            </label>
+
+            <button type="button" class="home-settings-test" data-home-test>Ver como ficam as notificações</button>
+
+            <p class="home-settings-message" data-home-message role="status"></p>
         </section>
 
         <nav aria-label="Definições da conta">

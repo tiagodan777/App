@@ -100,6 +100,38 @@ namespace {
                 $last=end(App\CMS\TestPushTransport::$requests);
                 same($channel,json_decode($last['options'][CURLOPT_POSTFIELDS],true)['message']['android']['notification']['channel_id'],'Canal '.$type);
             }
+            // "Casa": sempre silenciosa, canal de baixa importância, substitui a anterior.
+            foreach (['home','home_ask'] as $type) {
+                $job['tipo']=$type;
+                App\CMS\TestPushTransport::$responses=[$response(200)];
+                $provider->send($job);
+                $last=end(App\CMS\TestPushTransport::$requests);
+                $android=json_decode($last['options'][CURLOPT_POSTFIELDS],true)['message']['android'];
+                same('margot_home',$android['notification']['channel_id'],'Casa: canal silencioso '.$type);
+                check(!isset($android['notification']['sound']),'Casa: Android sem som '.$type);
+                same('normal',$android['priority'],'Casa: Android sem prioridade alta '.$type);
+                same(false,$android['notification']['default_vibrate_timings'],'Casa: Android sem vibração '.$type);
+                same('margot_'.$type,$android['notification']['tag'],'Casa: Android substitui a anterior '.$type);
+            }
+            $iosJob=['plataforma'=>'ios','ambiente'=>'production','token'=>str_repeat('b',64),'titulo'=>'Em casa',
+                'corpo'=>'Estás invisível.','tipo'=>'home','url'=>'/','dados'=>['type'=>'home']];
+            App\CMS\TestPushTransport::$requests=[];
+            App\CMS\TestPushTransport::$responses=[$response(200)];
+            check($provider->send($iosJob)['success'],'Casa: APNs aceita');
+            $request=App\CMS\TestPushTransport::$requests[0];
+            $aps=json_decode($request['options'][CURLOPT_POSTFIELDS],true)['aps'];
+            check(!isset($aps['sound']),'Casa: iOS sem som nem vibração');
+            same('passive',$aps['interruption-level'],'Casa: iOS só na central, sem acender o ecrã');
+            same('Em casa',$aps['alert']['title'],'Casa: título');
+            check(in_array('apns-priority: 5',$request['options'][CURLOPT_HTTPHEADER],true),'Casa: APNs prioridade 5');
+            check(in_array('apns-collapse-id: margot-home',$request['options'][CURLOPT_HTTPHEADER],true),'Casa: APNs substitui a anterior');
+            $iosJob['tipo']='message';
+            App\CMS\TestPushTransport::$requests=[];
+            App\CMS\TestPushTransport::$responses=[$response(200)];
+            $provider->send($iosJob);
+            $aps=json_decode(App\CMS\TestPushTransport::$requests[0]['options'][CURLOPT_POSTFIELDS],true)['aps'];
+            same('default',$aps['sound'],'Mensagens continuam com som');
+            check(!isset($aps['interruption-level']),'Mensagens continuam normais');
             foreach (['UNREGISTERED'=>true,'SENDER_ID_MISMATCH'=>true,'UNAVAILABLE'=>false,'QUOTA_EXCEEDED'=>false] as $code=>$permanent) {
                 App\CMS\TestPushTransport::$responses=[$response(400,['error'=>['status'=>'INVALID_ARGUMENT','details'=>[['errorCode'=>$code]]]])];
                 same($permanent,$provider->send($job)['permanent'],'Classifica FCM '.$code);

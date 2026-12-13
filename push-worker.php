@@ -32,6 +32,8 @@ if (function_exists('pcntl_async_signals')) {
 
 $lastMaintenance = 0;
 $lastReminders = 0;
+$lastHomeScan = 0;
+$homeLocation = new App\CMS\HomeLocation($cms->getDatabase(), $queue);
 
 $reminders = new App\CMS\ActivityReminders($cms->getDatabase(), $queue);
 $daylies = new App\CMS\Daylie($cms->getDatabase());
@@ -63,6 +65,17 @@ while ($running) {
                 $reminders->tick();
             } catch (Throwable $error) {
                 error_log('[push-reminders] ' . $error->getMessage());
+            }
+        }
+
+        if ($maintenance && time() - $lastHomeScan >= 600) {
+            $lastHomeScan = time();
+
+            try {
+                // "Casa": só lê posições já guardadas; uma falha nunca afeta o envio.
+                $homeLocation->scanNights();
+            } catch (Throwable $error) {
+                error_log('[push-home-scan] ' . get_class($error));
             }
         }
 

@@ -170,6 +170,32 @@ final class PushNotification {
             '/profile/' . rawurlencode($member) . '?today=1', ['type' => 'clothes', 'day' => $day], $key);
     }
 
+    /** "Casa": aviso silencioso ao entrar em casa. */
+    public function enqueueHomeNotice(string $member, string $key, int $delaySeconds = 0, bool $test = false): int {
+        return $this->enqueueDelayed($member, 'home', 'Em casa', 'Estás invisível.', '/',
+            ['type' => 'home'] + ($test ? ['test' => '1'] : []), $key, $delaySeconds);
+    }
+
+    /** "Casa": pergunta silenciosa; abre o pop-up para guardar a casa. */
+    public function enqueueHomeQuestion(string $member, string $key, int $delaySeconds = 0, bool $test = false): int {
+        return $this->enqueueDelayed($member, 'home_ask', 'Queres ficar invisível em casa?',
+            'Podes escolher um sítio onde ninguém te vê na Margot.', '/?casa=sugestao',
+            ['type' => 'home_ask'] + ($test ? ['test' => '1'] : []), $key, $delaySeconds);
+    }
+
+    private function enqueueDelayed(string $member, string $type, string $title, string $body, string $url,
+        array $data, string $key, int $delaySeconds): int {
+        $queued = $this->enqueue($member, $type, $title, $body, $url, $data, $key);
+        if ($queued > 0 && $delaySeconds > 0) {
+            // Para o teste: dá tempo de fechar a app (com a app aberta, o sistema não mostra o aviso).
+            $this->db->prepare("UPDATE push_fila SET proxima_tentativa_em = :at
+                WHERE membro_id = :member_id AND chave_unica = :unique_key AND estado = 'queued'")
+                ->execute(['at' => gmdate('Y-m-d H:i:s', time() + min(120, $delaySeconds)),
+                    'member_id' => $member, 'unique_key' => $key]);
+        }
+        return $queued;
+    }
+
     public function enqueueMessage(string $senderId, string $recipientId, int $messageId): int {
         if ($messageId < 1) {
             throw new InvalidArgumentException('Mensagem inválida.');
@@ -433,6 +459,15 @@ final class PushNotification {
         }
 
         $data = is_array($job['dados'] ?? null) ? $job['dados'] : [];
+        if (in_array($type, ['home', 'home_ask'], true)) {
+            $home = new HomeLocation($this->db, $this);
+            // Android sem o canal silencioso margot_home usaria um canal que toca: não envia.
+            if (!$home->deviceCanReceiveSilently((int) ($job['dispositivo_id'] ?? 0))) return false;
+            if (($data['test'] ?? '') === '1') return $home->enabledFor($recipientId);
+            $created = strtotime((string) ($job['criado_em'] ?? '') . ' UTC');
+            if (!$created || $created < time() - 1800) return false;
+            return $type === 'home' ? $home->stillHidden($recipientId) : $home->questionPending($recipientId);
+        }
         if (in_array($type, ['nearby', 'clothes'], true)) {
             $reminders = new ActivityReminders($this->db, $this);
             $settings = $reminders->preferences($recipientId);

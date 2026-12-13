@@ -380,7 +380,8 @@
                 platform: platform(),
                 token: token || '',
                 installation_id: installationId(),
-                language: deviceLanguage()
+                language: deviceLanguage(),
+                silent_home: platform() === 'android' ? silentHomeChannel === true : undefined
             })
         });
 
@@ -403,7 +404,8 @@
     }
 
     function syncFingerprint(token) {
-        return memberId() + ':' + platform() + ':' + token + ':' + deviceLanguage();
+        return memberId() + ':' + platform() + ':' + token + ':' + deviceLanguage()
+            + (platform() === 'android' ? ':home-' + String(silentHomeChannel === true) : '');
     }
 
     function wasRecentlySynced(token) {
@@ -458,6 +460,8 @@
         return success;
     }
 
+    var silentHomeChannel = null;
+
     async function prepareAndroidChannel(push) {
         if (platform() !== 'android' || typeof push.listChannels !== 'function'
             || typeof push.createChannel !== 'function') return;
@@ -479,6 +483,20 @@
                     });
                 }
             }
+            // "Casa": importância baixa (2) = sem som nem vibração, só na central de notificações.
+            if (!existing.has('margot_home')) {
+                await push.createChannel({
+                    id: 'margot_home', name: english ? 'At home' : 'Em casa',
+                    description: english ? 'Silent notices when you are invisible at home'
+                        : 'Avisos silenciosos quando ficas invisível em casa',
+                    importance: 2, visibility: 0, vibration: false, lights: false
+                });
+            }
+            // Só confirma ao servidor um canal que o sistema diz existir e não tocar.
+            var confirmed = await push.listChannels();
+            silentHomeChannel = (confirmed.channels || []).some(function (item) {
+                return item.id === 'margot_home' && Number(item.importance) <= 2;
+            });
         } catch (error) {
             console.warn('Não foi possível preparar os canais de notificações.', error);
         }

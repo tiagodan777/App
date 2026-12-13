@@ -104,6 +104,10 @@ final class Locale {
             return ['You can keep talking', 'You\'re no longer near ' . (string) ($data['from_name'] ?? '')
                 . ', but your chat stays open at any distance.'];
         }
+        if ($type === 'home') return ['At home', 'You\'re invisible.'];
+        if ($type === 'home_ask') {
+            return ['Want to stay invisible at home?', 'You can choose a place where no one sees you on Margot.'];
+        }
         if ($type === 'hey') {
             $title = (string) ($data['from_name'] ?? '') . ' sent you a Hey!';
         } elseif ($type === 'nearby') {
