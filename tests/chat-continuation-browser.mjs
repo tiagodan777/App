@@ -28,7 +28,8 @@ const polls = [];
 const page = (lang, withCard = true) => `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="stylesheet" href="/estilos/theme.css"><link rel="stylesheet" href="/estilos/chat.css">
   <link rel="stylesheet" href="/estilos/chat-continuation.css">
-  <script>Object.defineProperty(navigator, 'language', { get: () => '${lang}' });</script>
+  <script>Object.defineProperty(navigator, 'language', { get: () => '${lang}' });
+    window.haptics = []; window.MargotHaptics = { play: (type) => window.haptics.push(type) };</script>
   <script src="/js/i18n-en.js"></script><script src="/js/i18n-en-6.js"></script><script src="/js/i18n.js"></script>
   </head><body><main id="chat-pagina" class="chat-pagina" data-outro-id="1">
   <section id="chat-mensagens" class="chat-mensagens"><div>${Array.from({ length: 12 }, (_, i) => `<p>Mensagem ${i}</p>`).join('')}</div></section>
@@ -126,6 +127,7 @@ try {
   await tab.click('[data-continuacao="aceitar"]');
   await tab.waitForSelector('.chat-continuacao-erro:not([hidden])');
   assert.equal(await tab.locator('.chat-continuacao-erro').innerText(), 'Este pedido já não está disponível.');
+  assert.deepEqual(await tab.evaluate(() => window.haptics), [], 'No haptic when it fails');
   assert.ok(await tab.locator('[data-continuacao="aceitar"]').isEnabled(), 'Buttons enabled again');
   pass('errors are shown inside the card');
 
@@ -135,6 +137,7 @@ try {
   await tab.click('[data-continuacao="aceitar"]');
   await tab.waitForSelector('.chat-continuacao-feito:not([hidden])');
   assert.match(await tab.locator('.chat-continuacao-feito').innerText(), /Podem continuar a conversar/);
+  assert.deepEqual(await tab.evaluate(() => window.haptics), ['connection'], 'Same haptic as connecting');
   if (shots) await tab.screenshot({ path: `${shots}/continuacao-${engine}-aceite.png` });
   await tab.waitForSelector('#chat-continuacao', { state: 'detached', timeout: 4000 });
   assert.match(posts.at(-1).body, /continue_accept/);

@@ -38,6 +38,8 @@ class WebSocket implements MessageComponentInterface {
     private array $acessosPerfil = [];
     private array $membrosVisiveisPorPersistencia = [];
     private array $tentativasConexao = [];
+    private array $digitacaoAutorizada = [];
+    private array $digitacaoUltima = [];
     private array $ultimaPersistenciaLocalizacaoPorMembro = [];
     private int $bloqueiosCarregadosEm = 0;
     private int $acessosPerfilLimposEm = 0;
@@ -128,6 +130,9 @@ class WebSocket implements MessageComponentInterface {
                     break;
                 case 'chat_read':
                     $this->marcarMensagensChatComoLidas($from, $data);
+                    break;
+                case 'chat_typing':
+                    $this->publicarDigitacaoChat($from, $data);
                     break;
                 case 'ping':
                     $this->enviar($from, ['type' => 'pong', 'timestamp' => time()]);

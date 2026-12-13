@@ -1,0 +1,95 @@
+/* Indicador da outra pessoa: "…" a escrever, 🎙️ a gravar, 📷 câmara. */
+.chat-digitando {
+    display: flex;
+    padding: 2px 0 6px;
+    animation: chat-digitando-entrar 260ms cubic-bezier(.2, 1.3, .4, 1) both;
+    transform-origin: 0 100%;
+}
+
+.chat-digitando.a-sair {
+    animation: chat-digitando-sair 180ms ease-in both;
+}
+
+.chat-digitando-balao {
+    min-width: 58px;
+    height: 36px;
+    padding: 0 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 21px;
+    border-bottom-left-radius: 7px;
+    background: #ececf1;
+    color: #18181c;
+}
+
+.chat-digitando-pontos {
+    display: inline-flex;
+    gap: 4px;
+}
+
+.chat-digitando-pontos i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #8e8e96;
+    animation: chat-digitando-ponto 1.2s ease-in-out infinite;
+}
+
+.chat-digitando-pontos i:nth-child(2) { animation-delay: .15s; }
+.chat-digitando-pontos i:nth-child(3) { animation-delay: .3s; }
+
+.chat-digitando-icone {
+    font-size: 19px;
+    line-height: 1;
+    animation: chat-digitando-pulsar 1.4s ease-in-out infinite;
+}
+
+.chat-digitando[data-atividade="text"] .chat-digitando-icone,
+.chat-digitando:not([data-atividade="text"]) .chat-digitando-pontos {
+    display: none;
+}
+
+.chat-digitando-texto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+@media (prefers-color-scheme: dark) {
+    .chat-digitando-balao {
+        background: var(--surface-soft, #25252d);
+        color: var(--text, #f5f5f7);
+    }
+}
+
+@keyframes chat-digitando-ponto {
+    0%, 60%, 100% { opacity: .35; transform: translateY(0); }
+    30% { opacity: 1; transform: translateY(-3px); }
+}
+
+@keyframes chat-digitando-pulsar {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.14); }
+}
+
+@keyframes chat-digitando-entrar {
+    from { opacity: 0; transform: scale(.7); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes chat-digitando-sair {
+    to { opacity: 0; transform: scale(.8); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chat-digitando,
+    .chat-digitando.a-sair,
+    .chat-digitando-pontos i,
+    .chat-digitando-icone {
+        animation: none;
+    }
+}

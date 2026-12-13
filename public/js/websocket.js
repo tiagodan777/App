@@ -396,6 +396,9 @@
                     }
                 }
                 break;
+            case 'chat_typing':
+                window.dispatchEvent(new CustomEvent('app:chat-typing', { detail: data }));
+                break;
             case 'chat_reaction':
                 window.dispatchEvent(new CustomEvent('app:chat-reaction', { detail: data }));
                 break;

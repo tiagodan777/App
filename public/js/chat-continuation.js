@@ -85,6 +85,9 @@
             await decide(action);
             if (!alive || card !== current) return;
             if (action === 'continue_accept') {
+                // O mesmo háptico do "conectar": aceitar tem o mesmo efeito.
+                try { window.MargotHaptics?.play?.('connection', { other_member_id: otherId }); } catch (_) {}
+                current.classList.add('aceite');
                 show('feito');
                 window.MargotI18n?.translate?.(part('feito'));
                 leave(1800);

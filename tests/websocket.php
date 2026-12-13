@@ -106,6 +106,25 @@ try {
     check($socketsById[$respondent]->last('notification_sent') !== null, 'Quem recebeu responde com Hey fora do raio');
     check($socketsById[$initiator]->last('notification') !== null, 'Hey de resposta entregue');
     check($continuation->pendingFor($initiator, $respondent), 'Hey à distância cria pedido para quem iniciou');
+
+    // Indicador "a escrever": só reencaminha, ignora repetições e atividades inválidas.
+    $typingEvents = fn(TestConnection $socket) => count(array_filter($socket->events, fn($event) => $event['type'] === 'chat_typing'));
+    $before = $typingEvents($socketB);
+    $gateway->onMessage($socketA, json_encode(['type' => 'chat_typing', 'with_member_id' => $b, 'activity' => 'text']));
+    same(['from_member_id' => $a, 'activity' => 'text'], array_intersect_key($socketB->last('chat_typing') ?? [], ['from_member_id' => 0, 'activity' => 0]),
+        'A escrever chega à outra pessoa');
+    $gateway->onMessage($socketA, json_encode(['type' => 'chat_typing', 'with_member_id' => $b, 'activity' => 'text']));
+    same($before + 1, $typingEvents($socketB), 'Repetição imediata ignorada');
+    $gateway->onMessage($socketA, json_encode(['type' => 'chat_typing', 'with_member_id' => $b, 'activity' => 'audio']));
+    same('audio', $socketB->last('chat_typing')['activity'], 'A gravar áudio');
+    $gateway->onMessage($socketA, json_encode(['type' => 'chat_typing', 'with_member_id' => $b, 'activity' => 'camera']));
+    same('camera', $socketB->last('chat_typing')['activity'], 'Câmara');
+    $gateway->onMessage($socketA, json_encode(['type' => 'chat_typing', 'with_member_id' => $b, 'activity' => 'stop']));
+    same('stop', $socketB->last('chat_typing')['activity'], 'Parar');
+    $gateway->onMessage($socketA, json_encode(['type' => 'chat_typing', 'with_member_id' => $b, 'activity' => '<b>']));
+    same($before + 4, $typingEvents($socketB), 'Atividade inválida ignorada');
+    $gateway->onMessage($socketA, json_encode(['type' => 'chat_typing', 'with_member_id' => $a, 'activity' => 'text']));
+    same(0, $typingEvents($socketA), 'Não se envia a si próprio');
     $gateway->onClose($socketA);
     $gateway->onClose($socketB);
 } finally {

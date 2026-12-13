@@ -30,6 +30,35 @@
     border-radius: 50%;
     object-fit: cover;
     box-shadow: 0 4px 14px #00000024;
+    animation: chat-continuacao-foto 620ms 120ms cubic-bezier(.2, 1.5, .4, 1) both;
+}
+
+/* Anel suave à volta da foto, uma vez, como nos cartões de ligação do iOS. */
+.chat-continuacao::before {
+    content: "";
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    width: 64px;
+    height: 64px;
+    margin-left: -32px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 0 #7657ff66;
+    pointer-events: none;
+    animation: chat-continuacao-anel 1100ms 260ms ease-out both;
+}
+
+.chat-continuacao.aceite::before {
+    animation: chat-continuacao-anel 900ms ease-out both;
+}
+
+.chat-continuacao.aceite .chat-continuacao-foto {
+    animation: chat-continuacao-foto-aceite 520ms cubic-bezier(.2, 1.5, .4, 1) both;
+}
+
+.chat-continuacao-pergunta,
+.chat-continuacao-feito {
+    animation: chat-continuacao-texto 420ms 200ms ease-out both;
 }
 
 .chat-continuacao-pergunta,
@@ -106,13 +135,38 @@
     to { opacity: 1; transform: none; }
 }
 
+@keyframes chat-continuacao-foto {
+    from { opacity: 0; transform: scale(.55); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes chat-continuacao-foto-aceite {
+    40% { transform: scale(1.12); }
+    to { transform: none; }
+}
+
+@keyframes chat-continuacao-anel {
+    from { box-shadow: 0 0 0 0 #7657ff59; }
+    to { box-shadow: 0 0 0 26px #7657ff00; }
+}
+
+@keyframes chat-continuacao-texto {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+
 @keyframes chat-continuacao-sair {
     to { opacity: 0; transform: translateY(16px) scale(.96); }
 }
 
 @media (prefers-reduced-motion: reduce) {
     .chat-continuacao,
-    .chat-continuacao.a-sair {
+    .chat-continuacao.a-sair,
+    .chat-continuacao::before,
+    .chat-continuacao-foto,
+    .chat-continuacao-pergunta,
+    .chat-continuacao-feito {
         animation-duration: 1ms;
+        animation-delay: 0ms;
     }
 }

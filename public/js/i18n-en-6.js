@@ -552,6 +552,9 @@
   "Já enviaste dois Heys. Quando a outra pessoa responder, podes continuar.": "You've already sent two Heys. When the other person replies, you can continue.",
   "Já enviaste duas mensagens. Podes continuar quando a outra pessoa aceitar ou quando voltarem a estar perto.": "You've already sent two messages. You can continue when the other person accepts or when you're near each other again.",
   "Já enviaste dois Heys. Podes continuar quando a outra pessoa aceitar ou quando voltarem a estar perto.": "You've already sent two Heys. You can continue when the other person accepts or when you're near each other again.",
-  "Esta pessoa quer continuar a conversa à distância. Aceita o pedido no chat para poderem continuar.": "This person wants to keep talking from a distance. Accept the request in the chat to continue."
+  "Esta pessoa quer continuar a conversa à distância. Aceita o pedido no chat para poderem continuar.": "This person wants to keep talking from a distance. Accept the request in the chat to continue.",
+  "A escrever…": "Typing…",
+  "A gravar uma mensagem de voz…": "Recording a voice message…",
+  "A tirar uma fotografia ou vídeo…": "Taking a photo or video…"
 });
 })(window);

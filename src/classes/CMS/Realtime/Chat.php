@@ -321,6 +321,78 @@ trait Chat {
         ]);
     }
 
+    /**
+     * Indicador "a escrever / a gravar / câmara" para a outra pessoa do chat. Não é guardado
+     * na base de dados. Só segue para quem já tem conversa, ligação ou um Hey com o emissor,
+     * e repetições da mesma atividade em menos de 1,5 s são ignoradas.
+     */
+    private function publicarDigitacaoChat(ConnectionInterface $from, array $data): void {
+        $emissorId = $this->obterMembroDaLigacao($from);
+        $outroId = trim((string) ($data['with_member_id'] ?? ''));
+        $atividade = (string) ($data['activity'] ?? '');
+
+        if ($emissorId === null || $outroId === '' || $outroId === $emissorId
+            || !in_array($atividade, ['text', 'audio', 'camera', 'stop'], true)) {
+            return;
+        }
+
+        $agora = microtime(true);
+        $chave = $emissorId . '>' . $outroId;
+        $ultima = $this->digitacaoUltima[$chave] ?? null;
+        if ($atividade !== 'stop' && $ultima !== null && $ultima['activity'] === $atividade && $agora - $ultima['at'] < 1.5) {
+            return;
+        }
+        if (count($this->digitacaoUltima) > 5000) $this->digitacaoUltima = [];
+        $this->digitacaoUltima[$chave] = ['activity' => $atividade, 'at' => $agora];
+
+        if (empty($this->ligacoesPorMembro[$outroId])) {
+            return;
+        }
+
+        $autorizacao = $this->digitacaoAutorizada[$chave] ?? null;
+        if ($autorizacao === null || $autorizacao['until'] < $agora) {
+            try {
+                $permitido = $this->interacaoMensagensPermitida($emissorId, $outroId)
+                    && ($this->existeConversaMensagens($emissorId, $outroId)
+                        || (new \App\CMS\MemberConnection($this->getDatabase()))->areConnected($emissorId, $outroId)
+                        || $this->existeHeyEntre($emissorId, $outroId));
+            } catch (\Throwable $erro) {
+                echo sprintf("[CHAT TYPING ERROR] %s\n", $erro->getMessage());
+                return;
+            }
+            if (count($this->digitacaoAutorizada) > 5000) $this->digitacaoAutorizada = [];
+            $autorizacao = ['allowed' => $permitido, 'until' => $agora + 20];
+            $this->digitacaoAutorizada[$chave] = $autorizacao;
+        }
+        if (!$autorizacao['allowed']) {
+            return;
+        }
+
+        foreach ($this->ligacoesPorMembro[$outroId] ?? [] as $ligacao) {
+            $this->enviar($ligacao, [
+                'type' => 'chat_typing',
+                'from_member_id' => $emissorId,
+                'activity' => $atividade,
+                'expires_in_ms' => 6000
+            ]);
+        }
+    }
+
+    private function existeHeyEntre(string $primeiroMembroId, string $segundoMembroId): bool {
+        $statement = $this->getDatabase()->prepare("SELECT 1
+            FROM notificacao
+            WHERE tipo = 'hey' AND (
+                ( emissor_id = :primeiro1 AND destinatario_id = :segundo1 )
+                OR ( emissor_id = :segundo2 AND destinatario_id = :primeiro2 )
+            )
+            LIMIT 1");
+        $statement->execute([
+            'primeiro1' => $primeiroMembroId, 'segundo1' => $segundoMembroId,
+            'segundo2' => $segundoMembroId, 'primeiro2' => $primeiroMembroId
+        ]);
+        return (bool) $statement->fetchColumn();
+    }
+
     private function interacaoMensagensPermitida(string $primeiroMembroId, string $segundoMembroId): bool {
         $primeiroMembroId = trim($primeiroMembroId);
         $segundoMembroId = trim($segundoMembroId);
