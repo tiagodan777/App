@@ -61,6 +61,16 @@ $connected = $viewerId !== $profileId
     ? $cms->getMemberConnection()->areConnected($viewerId, $profileId)
     : false;
 
+// Destaca os gostos parecidos com os do visitante; só saem marcadores, nunca os gostos dele.
+$tasteAffinity = ['comuns' => 0, 'parecidos' => 0];
+if ($viewerId !== $profileId && !empty($member['gostos'])) {
+    $tasteAffinity = (new App\CMS\TasteAffinity())->compare(
+        $member['gostos'],
+        $cms->getMember()->tasteNames($viewerId)
+    );
+    $member['gostos'] = $tasteAffinity['gostos'];
+}
+
 echo $twig->render('profile.html', [
     'halloween_enabled' => (
         new App\CMS\HalloweenWardrobe()
@@ -72,4 +82,6 @@ echo $twig->render('profile.html', [
     'idade' => $age,
     'id' => $profileId,
     'ligados' => $connected,
+    'gostos_comuns' => $tasteAffinity['comuns'],
+    'gostos_parecidos' => $tasteAffinity['parecidos'],
 ]);

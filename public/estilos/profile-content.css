@@ -251,3 +251,51 @@
     letter-spacing: -0.018em;
     overflow-wrap: anywhere;
 }
+/* GOSTOS EM COMUM COM QUEM VISITA (cores escuras em theme.css) */
+.perfil-interesses-afinidade {
+    margin: -5px 0 13px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    color: var(--perfil-suave, #767680);
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 1.3;
+}
+.perfil-afinidade-resumo,
+.perfil-afinidade-separador { color: var(--perfil-suave, #767680); }
+.perfil-afinidade-resumo.perfil-afinidade-resumo--comum { color: var(--perfil-comum, #6345e6); }
+.perfil-gosto-topo {
+    position: relative;
+    z-index: 2;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.perfil-gosto.perfil-gosto--comum {
+    border-color: var(--perfil-comum-linha, rgba(118, 87, 255, 0.42));
+    background: var(--perfil-comum-cartao, rgba(247, 244, 255, 0.92));
+}
+.perfil-gosto.perfil-gosto--parecido {
+    border-style: dashed;
+    border-color: var(--perfil-comum-linha, rgba(118, 87, 255, 0.42));
+}
+.perfil-gosto-afinidade {
+    min-width: 0;
+    padding: 3px 7px;
+    border-radius: 999px;
+    color: var(--perfil-comum, #6345e6);
+    background: var(--perfil-comum-fundo, rgba(118, 87, 255, 0.1));
+    font-size: 10px;
+    font-weight: 720;
+    line-height: 1.1;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+}
+.perfil-gosto--parecido .perfil-gosto-afinidade {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--perfil-comum-linha, rgba(118, 87, 255, 0.42));
+}

@@ -362,10 +362,25 @@
                     <h2 id="perfil-interesses-titulo">Interesses</h2>
                 </header>
 
+                {% if gostos_comuns or gostos_parecidos %}
+                    <p class="perfil-interesses-afinidade">
+                        {% if gostos_comuns %}<span class="perfil-afinidade-resumo perfil-afinidade-resumo--comum">{{ gostos_comuns }} em comum</span>{% endif %}
+                        {% if gostos_comuns and gostos_parecidos %}<span class="perfil-afinidade-separador" aria-hidden="true">·</span>{% endif %}
+                        {% if gostos_parecidos %}<span class="perfil-afinidade-resumo perfil-afinidade-resumo--parecido">{{ gostos_parecidos }} {{ gostos_parecidos == 1 ? 'parecido' : 'parecidos' }}</span>{% endif %}
+                    </p>
+                {% endif %}
+
                 <ul class="perfil-interesses-grid">
                     {% for gosto in membro.gostos %}
-                        <li class="perfil-gosto perfil-gosto--{{ (loop.index0 % 6) + 1 }}">
-                            <span class="perfil-gosto-numero">{{ loop.index < 10 ? '0' ~ loop.index : loop.index }}</span>
+                        <li class="perfil-gosto perfil-gosto--{{ (loop.index0 % 6) + 1 }}{% if gosto['afinidade'] ?? null %} perfil-gosto--{{ gosto['afinidade'] }}{% endif %}">
+                            <span class="perfil-gosto-topo">
+                                <span class="perfil-gosto-numero">{{ loop.index < 10 ? '0' ~ loop.index : loop.index }}</span>
+                                {% if (gosto['afinidade'] ?? null) == 'comum' %}
+                                    <span class="perfil-gosto-afinidade"><span aria-hidden="true">✦</span> Em comum</span>
+                                {% elseif (gosto['afinidade'] ?? null) == 'parecido' %}
+                                    <span class="perfil-gosto-afinidade">Parecido</span>
+                                {% endif %}
+                            </span>
                             <span class="perfil-gosto-nome">{{ gosto['nome'] }}</span>
                         </li>
                     {% endfor %}

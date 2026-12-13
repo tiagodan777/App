@@ -116,6 +116,17 @@ class Member {
         return ['data' => $data, 'changes' => $changes, 'errors' => $errors];
     }
 
+    /** @return string[] nomes dos gostos do membro */
+    public function tasteNames(string $id): array {
+        return array_map('strval', $this->db->runSQL(
+            'SELECT h.nome
+                FROM hobbies h
+                INNER JOIN membros_gostos mg ON mg.hobbie_id = h.id
+                WHERE mg.membro_id = :id',
+            ['id' => $id]
+        )->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
     public function get(string $id): array|false {
         $member = $this->db->runSQL(
             "SELECT m.id, m.primeiro_nome, m.ultimo_nome, CONCAT(m.primeiro_nome, ' ', m.ultimo_nome) AS nome,

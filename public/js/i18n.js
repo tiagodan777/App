@@ -37,6 +37,8 @@
         [/^(.+) recebeu o teu Hey$/, '$1 received your Hey'],
         [/^Mudar tom de pele, opção (\d+) de (\d+)$/, 'Change skin tone, option $1 of $2'],
         [/^(\d+) fotografias$/, '$1 photos'],
+        [/^(\d+) em comum$/, '$1 in common'],
+        [/^(\d+) parecidos?$/, '$1 similar'],
         [/^Remover (.+)$/, 'Remove $1'],
         [/^Bloquear (.+)\? Deixam de se ver e já não poderão trocar mensagens\.$/, 'Block $1? You will no longer see each other or be able to exchange messages.'],
         [/^Eliminar a conversa com (.+)\? A conversa será removida apenas para ti\.$/, 'Delete the conversation with $1? It will only be removed for you.'],

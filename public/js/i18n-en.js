@@ -302,6 +302,8 @@
   "Estão ligados na Margot.": "You’re connected on Margot.",
   "Sobre": "About",
   "Interesses": "Interests",
+  "Em comum": "In common",
+  "Parecido": "Similar",
   "Fotografia ampliada": "Enlarged photo",
   "Fechar fotografia": "Close photo",
   "Fechar editor": "Close editor",
