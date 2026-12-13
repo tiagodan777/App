@@ -84,4 +84,7 @@ echo $twig->render('profile.html', [
     'ligados' => $connected,
     'gostos_comuns' => $tasteAffinity['comuns'],
     'gostos_parecidos' => $tasteAffinity['parecidos'],
+    // Só quem já recebeu um Hey ou mensagem desta pessoa vê o convite para descer até aos gostos.
+    'gostos_convite' => ($tasteAffinity['comuns'] + $tasteAffinity['parecidos']) > 0
+        && $profileAccess->receivedContact($viewerId, $profileId),
 ]);

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 // Gostos em comum no perfil: regras da comparação, a página real com base temporária e o template.
-// Com MARGOT_PROFILE_TASTES_HTML=/caminho grava a secção renderizada para o teste de browser.
+// Com MARGOT_PROFILE_TASTES_HTML=/caminho grava (em JSON) a secção e o aviso renderizados para o teste de browser.
 
 define('APP_ROOT', dirname(__DIR__));
 define('DOC_ROOT', '/');
@@ -98,12 +98,22 @@ function buildCms(): array {
     }
     $cms->getMemberConnection()->connect($a, $b);
     $cms->getMemberConnection()->connect($c, $b);
-    return [$cms, $a, $b, $c];
+    return [$cms, $a, $b, $c, $db];
 }
 
 // Cada abertura da página corre num processo próprio, como num pedido real.
 if (($argv[1] ?? '') === 'page') {
-    [$cms] = buildCms();
+    [$cms, $a, $b, , $db] = buildCms();
+    // Contacto anterior: Hey ou mensagem de B (o perfil) para A, ou de A para B.
+    $contact = $argv[4] ?? '';
+    if (str_starts_with($contact, 'hey')) {
+        $db->runSQL('INSERT INTO notificacao (emissor_id, destinatario_id, tipo, ocultada_para_destinatario_em)
+            VALUES (:from, :to, \'hey\', :hidden)', ['from' => $b, 'to' => $a, 'hidden' => $contact === 'hey-oculto' ? '2026-12-01' : null]);
+    } elseif ($contact !== '') {
+        [$from, $to] = $contact === 'mensagem-minha' ? [$a, $b] : [$b, $a];
+        $db->runSQL('INSERT INTO mensagens_chat (emissor_id, destinatario_id, texto) VALUES (:from, :to, \'Olá\')',
+            ['from' => $from, 'to' => $to]);
+    }
     $session = $cms->getSession();
     $session->id = $argv[2];
     $id = $argv[3];
@@ -115,9 +125,9 @@ if (($argv[1] ?? '') === 'page') {
     exit;
 }
 
-function renderProfile(string $viewer, string $target): array {
+function renderProfile(string $viewer, string $target, string $contact = ''): array {
     $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' page '
-        . escapeshellarg($viewer) . ' ' . escapeshellarg($target);
+        . escapeshellarg($viewer) . ' ' . escapeshellarg($target) . ' ' . escapeshellarg($contact);
     $data = json_decode((string) shell_exec($command), true);
     if (!is_array($data)) {
         throw new RuntimeException('A página de perfil não respondeu.');
@@ -141,7 +151,16 @@ foreach (['Netflix', 'Padel'] as $private) {
     check(!str_contains(json_encode($data, JSON_UNESCAPED_UNICODE), $private), 'Página não expõe ' . $private);
 }
 
+same(false, $data['gostos_convite'], 'Sem contacto não há convite para descer');
+foreach (['hey' => true, 'mensagem' => true, 'hey-oculto' => false, 'mensagem-minha' => false] as $contact => $expected) {
+    same($expected, renderProfile($a, $b, $contact)['gostos_convite'], 'Convite com contacto ' . $contact);
+}
+same(false, renderProfile($c, $b, 'hey')['gostos_convite'], 'Sem gostos em comum não há convite');
+check(!$cms->getProfileAccess()->receivedContact($a, $a), 'Sem contacto consigo próprio');
+check(!$cms->getProfileAccess()->receivedContact('../x', $b), 'Contacto com id inválido');
+
 $own = renderProfile($b, $b);
+same(false, $own['gostos_convite'], 'Próprio perfil sem convite');
 same([0, 0], [$own['gostos_comuns'], $own['gostos_parecidos']], 'Próprio perfil sem destaque');
 same(['Cinema', 'Futebol', 'Marketing', 'Música'], array_column($own['membro']['gostos'], 'nome'), 'Próprio perfil por ordem alfabética');
 check(!array_key_exists('afinidade', $own['membro']['gostos'][0]), 'Próprio perfil sem marcadores');
@@ -171,11 +190,35 @@ check(str_contains($ownHtml, 'Marketing'), 'Próprio perfil mostra os gostos');
 $oneSimilar = $render(['membro' => $data['membro'], 'primeiro_gosto' => 'Música', 'gostos_comuns' => 0, 'gostos_parecidos' => 1]);
 check(str_contains($oneSimilar, '1 parecido</span>') && !str_contains($oneSimilar, 'em comum</span>'), 'Resumo no singular');
 
+// Aviso ao abrir o perfil.
+$notice = static function (string $page): string {
+    $dom = new DOMDocument();
+    @$dom->loadHTML('<?xml encoding="UTF-8">' . $page, LIBXML_NOERROR);
+    $element = $dom->getElementById('perfil-gostos-aviso');
+    return $element ? (string) $dom->saveHTML($element) : '';
+};
+$plainNotice = $notice($html);
+check(str_contains($plainNotice, 'Têm 1 gosto em comum'), 'Aviso diz quantos gostos em comum');
+check(str_contains($plainNotice, 'role="status"') && !str_contains($plainNotice, '<button'), 'Sem convite o aviso não é botão');
+check(!str_contains($plainNotice, 'perfil-gostos-aviso-seta') && !str_contains($plainNotice, '--convite'), 'Sem convite não há seta');
+check(str_contains($plainNotice, 'data-perfil-id="' . $b . '"') && str_contains($plainNotice, ' hidden'), 'Aviso escondido até ao JS');
+check(!str_contains($plainNotice, '<script'), 'Aviso sem scripts');
+$inviteHtml = $render(['gostos_convite' => true] + $data);
+$inviteNotice = $notice($inviteHtml);
+check(str_contains($inviteNotice, '<button type="button" class="perfil-gostos-aviso-corpo" aria-controls="adicional">'), 'Convite é um botão');
+check(str_contains($inviteNotice, 'perfil-gostos-aviso-seta') && str_contains($inviteNotice, 'perfil-gostos-aviso--convite'), 'Convite tem seta');
+same('', $notice($ownHtml), 'Próprio perfil sem aviso');
+check(str_contains($notice($render(['membro' => $data['membro'], 'primeiro_gosto' => 'Música', 'gostos_comuns' => 3, 'gostos_parecidos' => 1])),
+    'Têm 3 gostos em comum'), 'Aviso no plural');
+check(str_contains($notice($oneSimilar), 'Têm 1 gosto parecido'), 'Aviso só com parecidos');
+check(str_contains($html, 'perfil-interesses perfil-interesses--afinidade'), 'Secção marcada para o JS');
+check(str_contains($html, 'js/profile-tastes.js') && str_contains($html, 'estilos/profile-tastes.css'), 'Recursos carregados');
+
 $output = getenv('MARGOT_PROFILE_TASTES_HTML');
 if ($output) {
     preg_match('/<section\s+id="adicional".*?<\/section>/s', $html, $section);
-    check(isset($section[0]), 'Secção de interesses encontrada');
-    file_put_contents($output, $section[0]);
+    check(isset($section[0]) && $plainNotice !== '' && $inviteNotice !== '', 'Secção e aviso encontrados');
+    file_put_contents($output, json_encode(['section' => $section[0], 'notice' => $plainNotice, 'invite' => $inviteNotice]));
 }
 
 echo "OK: {$checks} verificações de gostos em comum.\n";

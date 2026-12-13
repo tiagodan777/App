@@ -83,6 +83,27 @@ final class ProfileAccess {
         )->fetchColumn();
     }
 
+    // A pessoa do perfil já mandou um Hey (ainda visível) ou uma mensagem a quem o visita.
+    public function receivedContact(string $viewerId, string $profileId): bool {
+        if ($viewerId === $profileId || !$this->validId($viewerId) || !$this->validId($profileId)) {
+            return false;
+        }
+        return (bool) $this->db->runSQL(
+            "SELECT 1
+                FROM notificacao
+                WHERE tipo = 'hey' AND emissor_id = :profile AND destinatario_id = :viewer
+                AND ocultada_para_destinatario_em IS NULL
+                LIMIT 1",
+            ['profile' => $profileId, 'viewer' => $viewerId]
+        )->fetchColumn() || (bool) $this->db->runSQL(
+            'SELECT 1
+                FROM mensagens_chat
+                WHERE emissor_id = :profile AND destinatario_id = :viewer
+                LIMIT 1',
+            ['profile' => $profileId, 'viewer' => $viewerId]
+        )->fetchColumn();
+    }
+
     private function haveConversation(string $firstId, string $secondId): bool {
         return (bool) $this->db->runSQL(
             'SELECT 1

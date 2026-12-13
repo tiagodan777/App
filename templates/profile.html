@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="{{ doc_root }}estilos/profile-actions.css?v=20261015-alinhamento-1" data-margot-page-style>
 <link rel="stylesheet" href="{{ doc_root }}estilos/today.css?v=20261017-menu1" data-margot-page-style>
 <link rel="stylesheet" href="{{ doc_root }}estilos/profile-photos.css?v=20261008-1" data-margot-page-style>
+<link rel="stylesheet" href="{{ doc_root }}estilos/profile-tastes.css?v=20261213" data-margot-page-style>
 
 <noscript>
     <style>#perfil-fotos img[data-perfil-foto-pendente] { opacity: 1; }</style>
@@ -349,7 +350,7 @@
         {% if primeiro_gosto %}
             <section
                 id="adicional"
-                class="perfil-seccao perfil-interesses"
+                class="perfil-seccao perfil-interesses{% if gostos_comuns or gostos_parecidos %} perfil-interesses--afinidade{% endif %}"
                 aria-labelledby="perfil-interesses-titulo"
             >
                 <header class="perfil-seccao-topo">
@@ -461,6 +462,37 @@
         </button>
     </div>
 </main>
+
+{% if gostos_comuns or gostos_parecidos %}
+    {% set aviso_texto = gostos_comuns
+        ? (gostos_comuns == 1 ? 'Têm 1 gosto em comum' : 'Têm ' ~ gostos_comuns ~ ' gostos em comum')
+        : (gostos_parecidos == 1 ? 'Têm 1 gosto parecido' : 'Têm ' ~ gostos_parecidos ~ ' gostos parecidos') %}
+    {# Aviso breve ao abrir o perfil; a seta para descer só aparece a quem já recebeu um Hey ou mensagem. #}
+    <div
+        id="perfil-gostos-aviso"
+        class="perfil-gostos-aviso{{ gostos_convite ? ' perfil-gostos-aviso--convite' : '' }}"
+        data-perfil-id="{{ id }}"
+        hidden
+    >
+        {% if gostos_convite %}
+            <button type="button" class="perfil-gostos-aviso-corpo" aria-controls="adicional">
+        {% else %}
+            <div class="perfil-gostos-aviso-corpo" role="status">
+        {% endif %}
+            <span class="perfil-gostos-aviso-brilho" aria-hidden="true">✦</span>
+            <span class="perfil-gostos-aviso-texto">{{ aviso_texto }}</span>
+            {% if gostos_convite %}
+                <span class="perfil-gostos-aviso-seta" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M12 5v13"></path><path d="m6 12.5 6 6 6-6"></path></svg>
+                </span>
+            {% endif %}
+        {% if gostos_convite %}
+            </button>
+        {% else %}
+            </div>
+        {% endif %}
+    </div>
+{% endif %}
 
 {% if perfil_proprio %}
 <div id="hoje-editor" class="hoje-editor" aria-hidden="true" hidden>
@@ -634,6 +666,7 @@ window.webSocketUrl = window.location.protocol === 'https:'
 <script src="{{ doc_root }}js/today.js?v=hw26-pilot-1"></script>
 <script src="{{ doc_root }}js/today-keyboard.js?v=20261007"></script>
 <script src="{{ doc_root }}js/profile.js?v=20260920-polish"></script>
+<script src="{{ doc_root }}js/profile-tastes.js?v=20261213"></script>
 <script src="{{ doc_root }}js/profile-hey.js?v=20261022-hey-button-1"></script>
 <script src="{{ doc_root }}js/profile-connection.js?v=20260916"></script>
 {% include 'partials/halloween-effects.html' %}
