@@ -641,7 +641,7 @@
             if (opcoes.conversa) {
                 window.MargotChatMotion?.startOpening(opcoes.conversa, function () {
                     if (faseNavegacao === 'fetch' || faseNavegacao === 'prepare') controlador?.abort();
-                });
+                }, opcoes.previa);
             }
             var resposta = await pedido;
 

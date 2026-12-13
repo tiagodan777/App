@@ -14,6 +14,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 let delay = 0;
 let assetDelay = 0;
 let includeMedia = false;
+let preview = null;
 let releaseMedia;
 const chatRequests = [];
 const requests = [];
@@ -35,7 +36,7 @@ function html(path) {
   const list = path === '/messages';
   const content = chat ? `<main id="chat-pagina" class="chat-pagina">
     ${header}
-    <section id="chat-mensagens" class="chat-mensagens"><div id="chat-mensagens-conteudo">
+    <section id="chat-mensagens" class="chat-mensagens"><div id="chat-mensagens-conteudo" class="chat-mensagens-conteudo">
       ${Array.from({ length: 18 }, (_, i) => `<article class="chat-mensagem"><div class="chat-balao">Mensagem ${i}</div></article>`).join('')}
       ${includeMedia ? `<article class="chat-mensagem"><div class="chat-balao">
         <video playsinline controls class="chat-video" poster="/slow-poster.svg"></video>
@@ -50,7 +51,7 @@ function html(path) {
       })();
     </script>` : list ? `<main id="mensagens-pagina" class="mensagens-pagina"><div class="mensagens-conteudo">
     <header class="mensagens-cabecalho"><h1>Mensagens</h1></header><section id="conversas-lista" class="conversas-lista">
-    ${rows.map(r => `<a class="conversa-item" href="${r.chat_url}" data-membro-id="${r.outro_id}"><span class="conversa-foto-caixa"><img src="/avatar.svg" alt=""></span><span class="conversa-conteudo"><strong>${r.outro_nome}</strong><span>${r.resumo}</span></span></a>`).join('')}
+    ${rows.map(r => `<a class="conversa-item" href="${r.chat_url}" data-membro-id="${r.outro_id}" data-mensagem-id="${preview ? r.id : 0}"><span class="conversa-foto-caixa"><img src="/avatar.svg" alt=""></span><span class="conversa-conteudo"><strong>${r.outro_nome}</strong><span>${r.resumo}</span></span></a>`).join('')}
     </section><p id="conversas-erro" hidden></p></div></main>${script('messages')}` : '<main id="other-page">Outra página</main>';
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Teste Margot</title>
     <style>body{margin:0;font:16px Arial}*{box-sizing:border-box}#menuPrincipal{position:fixed;bottom:0;width:100%;padding:20px;background:#eee}body:has(#chat-pagina) #menuPrincipal{display:none}</style>
@@ -77,6 +78,9 @@ const server = createServer(async (req, res) => {
     } else if (url.pathname === '/avatar.svg') {
       res.setHeader('Content-Type', 'image/svg+xml');
       res.end('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><circle cx="30" cy="30" r="30" fill="#f59"/></svg>');
+    } else if (url.searchParams.get('api') === 'previews') {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(preview));
     } else if (url.searchParams.get('api') === 'conversations') {
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ success: true, conversations: rows }));
@@ -388,6 +392,36 @@ try {
     assert.equal(await page.locator('[data-margot-chat-opening] .chat-mensagem').count(), 18);
     assert.equal(await page.locator('[data-margot-chat-opening] .chat-mensagens').evaluate(e => e.inert && getComputedStyle(e).opacity === '1'), true);
     await settled(page, '/messages/1');
+  });
+  await page.context().close();
+  await check('only the matching recent messages are visible on the first frame and reused after sync', async () => {
+    const tail = '<article class="chat-mensagem"><div class="chat-balao">Mensagem 17</div></article>';
+    preview = { member: '1', previews: { '1': { last: 1, html: tail } } };
+    page = await fresh();
+    delay = 650;
+    await page.waitForFunction(() => performance.getEntriesByType('resource').some(r => r.name.includes('api=previews')));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    assert.equal(await page.locator('.chat-mensagem').count(), 0);
+    const first = await page.locator('.conversa-item').first().evaluate(link => {
+      link.click();
+      window.firstBubble = document.querySelector('[data-margot-chat-opening] .chat-mensagem');
+      return firstBubble?.textContent;
+    });
+    assert.equal(first, 'Mensagem 17');
+    await settled(page, '/messages/1');
+    assert.equal(await page.locator('#chat-mensagens .chat-mensagem').count(), 18);
+    assert.ok(await page.evaluate(() => firstBubble === document.querySelector('#chat-mensagens-conteudo').lastElementChild));
+    await page.context().close();
+    preview = { member: '2', previews: { '1': { last: 1, html: tail } } };
+    page = await fresh();
+    await page.waitForFunction(() => performance.getEntriesByType('resource').some(r => r.name.includes('api=previews')));
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('.conversa-item').first().evaluate(link => {
+      link.click();
+      return document.querySelector('.chat-mensagem')?.textContent || '';
+    }), '');
+    await settled(page, '/messages/1');
+    preview = null;
   });
   await page.context().close();
   page = await fresh();

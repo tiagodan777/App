@@ -88,7 +88,17 @@
 
   document.head.append(style);
 
-  function startOpening(link, cancel) {
+  const clock = new Intl.DateTimeFormat('pt-PT', { hour: '2-digit', minute: '2-digit' });
+
+  function showTimes(content) {
+    for (const node of content.querySelectorAll('time[datetime]')) {
+      const value = node.dateTime.replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1');
+      const date = new Date(value + (/Z$|[+-]\d\d:\d\d$/.test(value) ? '' : 'Z'));
+      if (!Number.isNaN(date.getTime())) node.textContent = clock.format(date);
+    }
+  }
+
+  function startOpening(link, cancel, preview) {
     if (opening || reduced() || document.hidden || !link.isConnected ||
         !link.closest('#conversas-lista') || !Element.prototype.animate) return;
 
@@ -128,21 +138,33 @@
     const visual = window.visualViewport;
     panel.style.height = (visual?.height || innerHeight) + 'px';
     panel.style.top = (visual?.offsetTop || 0) + 'px';
+    const list = panel.querySelector('.chat-mensagens');
+    let original;
+    if (preview) {
+      const content = document.createElement('div');
+      content.className = 'chat-mensagens-conteudo';
+      content.innerHTML = preview;
+      // Comparar o HTML do servidor antes de traduzir os rótulos e as horas.
+      original = [...content.children].map(node => node.outerHTML);
+      showTimes(content);
+      list.replaceChildren(content);
+    }
     document.body.append(panel);
+    if (preview) list.scrollTop = list.scrollHeight;
     const animation = panel.animate([
       { transform: 'translateX(calc(-50% + 100vw))' },
       { transform: 'translateX(-50%)' }
     ], { duration: 240, easing: 'cubic-bezier(.22,.72,.2,1)' });
-    const timer = setTimeout(() => {
+    const timer = preview ? null : setTimeout(() => {
       panel.querySelector('[role="status"]').textContent =
         english ? 'Loading messages…' : 'A carregar mensagens…';
     }, 320);
-    opening = { panel, animation, timer };
+    opening = { panel, animation, timer, original };
   }
 
   function previewMessages(page) {
     if (!opening) return;
-    const list = page.querySelector('#chat-mensagens');
+    let list = page.querySelector('#chat-mensagens');
     if (!list) return;
     clearTimeout(opening.timer);
 
@@ -153,10 +175,27 @@
     list.replaceWith(marker);
     const ids = [list, ...list.querySelectorAll('[id]')].map(node => [node, node.id]);
     ids.forEach(([node]) => node.removeAttribute('id'));
+    const shown = opening.panel.querySelector('.chat-mensagens');
+    const recent = shown.querySelector('.chat-mensagens-conteudo');
+    const full = list.querySelector('.chat-mensagens-conteudo');
+    const offset = full && recent ? full.childElementCount - recent.childElementCount : -1;
+    // Se o histórico recente ainda coincide, só falta inserir as mensagens
+    // anteriores. As imagens descodificadas e os leitores continuam montados.
+    if (offset >= 0 && opening.original?.every((html, i) =>
+        html === full.children[offset + i].outerHTML)) {
+      recent.prepend(...[...full.children].slice(0, offset));
+      shown.setAttribute('aria-label', list.getAttribute('aria-label') || '');
+      shown.setAttribute('aria-live', 'polite');
+      list = shown;
+      ids.length = 0;
+      ids.push([list, 'chat-mensagens'], [recent, 'chat-mensagens-conteudo']);
+    } else {
+      showTimes(list);
+      shown.replaceWith(list);
+    }
     list.classList.remove('chat-mensagens-a-preparar');
     list.setAttribute('aria-busy', 'false');
     list.inert = true;
-    opening.panel.querySelector('.chat-mensagens').replaceWith(list);
     list.scrollTop = list.scrollHeight;
 
     opening.restore = () => {
@@ -182,6 +221,17 @@
     opening = null;
   }
 
+  // A folha de estilos da lista sai do documento quando o chat entra.
+  // Guardar só as propriedades usadas na imagem de fundo do gesto de voltar.
+  const previewStyles = `
+    display position top left right bottom z-index box-sizing width height
+    margin padding border border-radius background color opacity box-shadow
+    font-family font-size font-weight line-height letter-spacing text-align
+    text-decoration white-space text-overflow overflow transform object-fit
+    flex-direction align-items justify-content align-self gap visibility
+    backdrop-filter -webkit-backdrop-filter filter
+  `.trim().split(/\s+/);
+
   function visualCopy(source, outsideViewport = new Set()) {
     const copy = source.cloneNode(true);
 
@@ -204,9 +254,9 @@
 
       if (target.style.cssText) declarations.push(target.style.cssText);
 
-      for (let i = 0; i < computed.length; i++) {
-        const key = computed[i];
-        declarations.push(`${key}:${computed.getPropertyValue(key)}`);
+      for (const key of previewStyles) {
+        const value = computed.getPropertyValue(key);
+        if (value) declarations.push(`${key}:${value}`);
       }
 
       // Escreve os estilos de uma só vez para evitar centenas de alterações por elemento.
@@ -643,7 +693,6 @@
           clear();
           capture();
           entering = true;
-          showPreview();
           if (opening) {
             const pending = opening;
             pending.panel.inert = true;
@@ -656,6 +705,7 @@
               stopOpening();
             }
           } else {
+            showPreview();
             await render();
             gesture = record(incoming);
             incoming.style.zIndex = '1041';

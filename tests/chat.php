@@ -43,6 +43,15 @@
     );
 
     same(false, $messages->get($reply, $c), 'Terceiro não consegue ler resposta');
+    same([], $messages->previews($c, [$reply]), 'Prévia só para os participantes');
+    $unread = $messages->unreadCount($a);
+    $preview = $messages->previews($a, [(string) $reply]);
+    same([$original, $reply], array_column($preview[$b], 'id'), 'Prévia cronológica nos dois sentidos');
+    same($unread, $messages->unreadCount($a), 'Prévia não marca mensagens como lidas');
+    $safety = new App\CMS\Safety($db);
+    $safety->block($b, $a);
+    same([], $messages->previews($a, [$reply]), 'Sem prévia após bloqueio');
+    $safety->unblock($b, $a);
 
     try {
         $messages->send($a, $c, 'Intrusão', [], $original);
@@ -65,6 +74,7 @@
     }
 
     $messages->hideConversation($a, $b);
+    same([], $messages->previews($a, [$reply]), 'Prévia respeita conversa oculta');
 
     try {
         $messages->send($a, $b, 'Resposta oculta', [], $reply);
@@ -81,6 +91,7 @@
     ]);
 
     same('audio', $messages->get($voice, $b)['tipo'], 'Áudio guardado');
+    same([$voice], array_column($messages->previews($a, [$voice])[$b], 'id'), 'Prévia só após corte');
 
     same(
         '/media/mensagens/voice.wav',
@@ -143,6 +154,10 @@
     $history = $messages->history($a, $b);
 
     same(100, count($history), 'Abertura limita histórico recente');
+    $other = $messages->send($c, $a, 'Outra conversa', []);
+    $recent = $messages->previews($a, [$latest, $other]);
+    same(array_column(array_slice($history, -16), 'id'), array_column($recent[$b], 'id'), 'Prévia limitada às últimas 16');
+    same([$other], array_column($recent[$c], 'id'), 'Conversas separadas no lote');
     same($latest, $history[99]['id'], 'Conversa oculta volta a abrir na última mensagem');
 
     $audio = new App\CMS\MessageAudio();

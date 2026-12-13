@@ -30,6 +30,72 @@
         return String(window.messagesUrl || '/messages').replace(/\/+$/, '');
     }
 
+    // Apenas a lista visível mantém prévias em memória. O HTML só entra no
+    // documento após o clique, para não descarregar anexos de outros chats.
+    const pagina = document.getElementById('mensagens-pagina');
+    const previas = new Map();
+    const validade = 30000;
+    let pedidoPrevias;
+    let temporizadorPrevias;
+
+    function limparPrevias() {
+        clearTimeout(temporizadorPrevias);
+        pedidoPrevias?.abort();
+        previas.clear();
+    }
+
+    function previa(link) {
+        const item = previas.get(link.dataset.membroId);
+        if (item && item.dono === String(window.membroId)
+            && String(item.last) === link.dataset.mensagemId
+            && performance.now() - item.inicio < validade) return item.html;
+        return '';
+    }
+
+    function agendarPrevias() {
+        clearTimeout(temporizadorPrevias);
+        if (!ativo || document.hidden || navigator.connection?.saveData) return;
+        temporizadorPrevias = setTimeout(prepararPrevias, 90);
+    }
+
+    async function prepararPrevias() {
+        if (!ativo || document.hidden || aProcessar || document.body.hasAttribute('aria-busy')) return;
+        const links = [...$lista[0].querySelectorAll('a[data-mensagem-id]')].filter(link => {
+            const rect = link.getBoundingClientRect();
+            return rect.bottom > 0 && rect.top < innerHeight && Number(link.dataset.mensagemId) > 0;
+        }).slice(0, 10);
+        const visiveis = new Set(links.map(link => link.dataset.membroId));
+        for (const id of previas.keys()) {
+            if (!visiveis.has(id)) previas.delete(id);
+        }
+
+        const novos = links.filter(link => !previa(link));
+        pedidoPrevias?.abort();
+        if (!novos.length) return;
+        const inicio = performance.now();
+        const dono = String(window.membroId);
+        const ids = novos.map(link => link.dataset.mensagemId).join(',');
+        const pedido = new AbortController();
+        pedidoPrevias = pedido;
+        try {
+            const resposta = await fetch(baseUrl() + '?api=previews&last=' + encodeURIComponent(ids), {
+                credentials: 'same-origin', cache: 'no-store', priority: 'low', signal: pedido.signal
+            });
+            if (!resposta.ok || resposta.redirected) return;
+            const dados = await resposta.json();
+            if (pedido.signal.aborted || !ativo || document.hidden || String(dados.member) !== dono) return;
+            for (const link of novos) {
+                const id = link.dataset.membroId;
+                const item = dados.previews?.[id];
+                if (item && String(item.last) === link.dataset.mensagemId && typeof item.html === 'string') {
+                    previas.set(id, { ...item, inicio, dono });
+                }
+            }
+        } catch {
+            // A abertura continua a pedir sempre o histórico atual.
+        }
+    }
+
     function safetyUrl() {
         return String(window.safetyUrl || '/safety').replace(/\/+$/, '');
     }
@@ -132,7 +198,9 @@ if ($lista.data('margotAssinatura') === assinatura) return; $lista.data('margotA
             if (!resposta.ok || !dados.success) {
                 throw new Error(dados.message || 'Não foi possível carregar as conversas.');
             }
+            if (!ativo) return;
             mostrarConversas(Array.isArray(dados.conversations) ? dados.conversations : []);
+            agendarPrevias();
             atualizarBadge(Number(dados.unread_count) || 0);
             $erro.prop('hidden', true).text('');
         } catch (erro) {
@@ -225,6 +293,7 @@ if ($lista.data('margotAssinatura') === assinatura) return; $lista.data('margotA
         if (!window.confirm('Bloquear ' + nome + '? Deixam de se ver e já não poderão trocar mensagens.')) {
             return;
         }
+        limparPrevias();
         definirProcessamento(true);
         try {
             var dados = new FormData();
@@ -262,6 +331,7 @@ if ($lista.data('margotAssinatura') === assinatura) return; $lista.data('margotA
         if (!window.confirm('Eliminar a conversa com ' + nome + '? A conversa será removida apenas para ti.')) {
             return;
         }
+        limparPrevias();
         definirProcessamento(true);
         try {
             var dados = new FormData();
@@ -355,14 +425,20 @@ if ($lista.data('margotAssinatura') === assinatura) return; $lista.data('margotA
             return;
         }
         evento.preventDefault();
-        window.MargotNavigation.navigate(url.href, { historico: 'push', direcao: 1, conversa: link });
+        window.MargotNavigation.navigate(url.href, { historico: 'push', direcao: 1, conversa: link, previa: previa(link) });
     }
 
     function aoReceberContagem(evento) {
         atualizarBadge(Number(evento.detail.unread_count) || 0);
     }
 
+    function atualizarHistorico() {
+        limparPrevias();
+        carregarConversas();
+    }
+
     function aoMudarVisibilidade() {
+        limparPrevias();
         if (document.visibilityState === 'visible') {
             carregarConversas();
         }
@@ -389,7 +465,11 @@ if ($lista.data('margotAssinatura') === assinatura) return; $lista.data('margotA
     $('time[data-data-mensagem]').each(function () {
         $(this).text(dataLocal($(this).attr('datetime')));
     });
-    window.addEventListener('app:chat-message', carregarConversas);
+    pagina?.addEventListener('scroll', agendarPrevias, { passive: true });
+    document.addEventListener('margot:page-ready', agendarPrevias);
+    agendarPrevias();
+    window.addEventListener('app:chat-message', atualizarHistorico);
+    window.addEventListener('app:chat-reaction', atualizarHistorico);
     window.addEventListener('app:chat-unread-count', aoReceberContagem);
     window.addEventListener('pagehide', desativarPagina);
     document.addEventListener('visibilitychange', aoMudarVisibilidade);
@@ -413,7 +493,11 @@ if ($lista.data('margotAssinatura') === assinatura) return; $lista.data('margotA
         $bloquear.off(NS);
         $eliminar.off(NS);
         $cancelar.off(NS);
-        window.removeEventListener('app:chat-message', carregarConversas);
+        limparPrevias();
+        pagina?.removeEventListener('scroll', agendarPrevias);
+        document.removeEventListener('margot:page-ready', agendarPrevias);
+        window.removeEventListener('app:chat-message', atualizarHistorico);
+        window.removeEventListener('app:chat-reaction', atualizarHistorico);
         window.removeEventListener('app:chat-unread-count', aoReceberContagem);
         window.removeEventListener('pagehide', desativarPagina);
         document.removeEventListener('visibilitychange', aoMudarVisibilidade);

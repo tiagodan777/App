@@ -1,0 +1,61 @@
+{% for mensagem in mensagens %}
+    <article
+        class="chat-mensagem {{ mensagem.minha ? 'minha' : 'recebida' }}"
+        data-mensagem-id="{{ mensagem.id }}"
+        data-emissor-id="{{ mensagem.emissor_id }}"
+    >
+        <div class="chat-balao" tabindex="0" aria-label="Mensagem. Manter premido para opções.">
+            {% if mensagem.reply %}
+                <button type="button" class="chat-quote" data-reply-id="{{ mensagem.reply.id }}" data-reply-system="{{ mensagem.reply.available and not mensagem.reply.text ? 'true' : 'false' }}">{% if mensagem.reply.available %}{{ mensagem.reply.sender_id == membro_id ? 'Tu' : 'Resposta' }} · {{ mensagem.reply.text ?: (mensagem.reply.type == 'imagem' ? 'Fotografia' : (mensagem.reply.type == 'video' ? 'Vídeo' : 'Mensagem de voz')) }}{% else %}Mensagem indisponível{% endif %}</button>
+            {% endif %}
+
+            {% if mensagem.view_once %}
+                <button type="button" class="chat-once" data-open-photo="{{ mensagem.id }}" {% if mensagem.minha or mensagem.opened %}disabled{% endif %}>{{ mensagem.opened ? 'Fotografia aberta' : (mensagem.minha ? 'Fotografia · Ver uma vez' : '① Abrir fotografia') }}</button>
+            {% elseif mensagem.tipo == 'imagem' and mensagem.media_url %}
+                <img
+                    class="chat-imagem"
+                    src="{{ mensagem.media_url }}"
+                    alt="Fotografia enviada por {{ mensagem.emissor_nome }}"
+                    {% if mensagem.media_width and mensagem.media_height %}
+                        style="aspect-ratio: {{ mensagem.media_width }} / {{ mensagem.media_height }}"
+                    {% endif %}
+                    decoding="async"
+                    {% if loop.revindex <= 6 %}loading="eager" fetchpriority="high"{% else %}loading="lazy"{% endif %}
+                    draggable="false"
+                >
+            {% elseif mensagem.tipo == 'audio' and mensagem.media_url %}
+                <audio
+                    class="chat-audio"
+                    controls
+                    preload="{{ loop.revindex <= 6 ? 'metadata' : 'none' }}"
+                    src="{{ mensagem.media_url }}"
+                ></audio>
+            {% elseif mensagem.tipo == 'video' and mensagem.media_url %}
+                <video
+                    class="chat-video"
+                    controls playsinline
+                    preload="{{ loop.revindex <= 6 ? 'metadata' : 'none' }}"
+                    src="{{ mensagem.media_url }}#t=0.001"
+                ></video>
+            {% endif %}
+
+            {% if mensagem.texto %}
+                <p>{{ mensagem.texto }}</p>
+            {% endif %}
+
+            <footer>
+                <time datetime="{{ mensagem.criada_em }}" data-data-mensagem="{{ mensagem.criada_em }}"></time>
+
+                {% if mensagem.minha %}
+                    <span class="chat-lida" aria-label="{{ mensagem.lida ? 'Lida' : 'Enviada' }}">{{ mensagem.lida ? '✓✓' : '✓' }}</span>
+                {% endif %}
+            </footer>
+        </div>
+
+        <div class="chat-reacoes" aria-label="Reações à mensagem" {% if mensagem.reactions is empty %}hidden{% endif %}>
+            {% for reacao in mensagem.reactions %}
+                <button type="button" class="chat-reacao{{ reacao.member_id == membro_id ? ' minha-reacao' : '' }}" data-emoji="{{ reacao.emoji }}">{{ reacao.emoji }}</button>
+            {% endfor %}
+        </div>
+    </article>
+{% endfor %}

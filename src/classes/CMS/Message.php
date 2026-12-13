@@ -347,7 +347,15 @@ final class Message {
         ];
     }
 
-    public static function selectSql(): string {
+    public static function selectSql(bool $withPhoto = true): string {
+        $photo = $withPhoto ? "COALESCE((
+                SELECT fp.nome_arquivo
+                FROM fotos_perfil fp
+                WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = em.id COLLATE utf8mb4_unicode_ci
+                    AND (fp.status = 'completo' OR fp.status IS NULL)
+                ORDER BY fp.ordem IS NULL ASC, fp.ordem ASC, fp.id ASC
+                LIMIT 1
+            ), 'default.webp')" : "NULL";
         return "SELECT msg.id, msg.emissor_id, msg.destinatario_id, msg.texto, msg.tipo,
             msg.ficheiro_nome, msg.ficheiro_mime, msg.ficheiro_tamanho, msg.resposta_a_id,
             msg.visualizacao_unica, msg.aberta_em,
@@ -357,14 +365,7 @@ final class Message {
             original.tipo AS resposta_tipo,
             msg.lida, msg.criada_em, msg.lida_em,
             CONCAT(em.primeiro_nome, ' ', em.ultimo_nome) AS emissor_nome,
-            COALESCE((
-                SELECT fp.nome_arquivo
-                FROM fotos_perfil fp
-                WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = em.id COLLATE utf8mb4_unicode_ci
-                    AND (fp.status = 'completo' OR fp.status IS NULL)
-                ORDER BY fp.ordem IS NULL ASC, fp.ordem ASC, fp.id ASC
-                LIMIT 1
-            ), 'default.webp') AS emissor_foto
+            {$photo} AS emissor_foto
             FROM mensagens_chat msg
             INNER JOIN membros em
                 ON em.id COLLATE utf8mb4_unicode_ci = msg.emissor_id COLLATE utf8mb4_unicode_ci
@@ -461,12 +462,12 @@ final class Message {
         return $comReacoes[0] ?? $preparada;
     }
 
-    public function history(string $membroId, string $outroId, int $depoisDe = 0): array {
+    public function history(string $membroId, string $outroId, int $depoisDe = 0, bool $withPhoto = true): array {
         $incremental = $depoisDe > 0;
         $corte = $this->hiddenUntil($membroId, $outroId);
         $depoisDe = max($depoisDe, $corte);
 
-        $sql = $this->selectSql() .
+        $sql = self::selectSql($withPhoto) .
             ' WHERE (
                 (msg.emissor_id = :eu1 AND msg.destinatario_id = :outro1)
                 OR (msg.emissor_id = :outro2 AND msg.destinatario_id = :eu2)
@@ -502,23 +503,27 @@ final class Message {
         return $this->withReactions($preparadas);
     }
 
-    public function conversations(string $membroId): array {
+    private function conversationRows(string $membroId, array $lastIds = []): ?array {
         $membro = $this->access->member($membroId);
 
         if (!$membro) {
-            return [];
+            return null;
         }
 
         $faixaEtaria = $this->access->ageGroup((string) ($membro['nascimento'] ?? ''));
 
         if ($faixaEtaria === null) {
-            return [];
+            return null;
         }
 
         $condicaoFaixaEtaria = $this->access->ageCondition($faixaEtaria, 'p');
 
+        // Para a prévia só interessam os pares visíveis. Limitar a pesquisa
+        // pela chave primária antes de agrupar, mantendo os filtros da lista.
+        $filter = $lastIds ? ' AND id IN (' . implode(',', array_map('intval', $lastIds)) . ')' : '';
         $sql = "SELECT ultima.id, ultima.emissor_id, ultima.destinatario_id,
             ultima.texto, ultima.tipo, ultima.criada_em, conversa.outro_id,
+            COALESCE(ocultada.ocultar_ate_id, 0) AS corte,
             CONCAT(p.primeiro_nome, ' ', p.ultimo_nome) AS outro_nome,
             COALESCE((
                 SELECT fp.nome_arquivo
@@ -541,11 +546,11 @@ final class Message {
                 FROM (
                     SELECT id, destinatario_id AS outro_id
                     FROM mensagens_chat
-                    WHERE emissor_id = :eu1
+                    WHERE emissor_id = :eu1{$filter}
                     UNION ALL
                     SELECT id, emissor_id AS outro_id
                     FROM mensagens_chat
-                    WHERE destinatario_id = :eu2
+                    WHERE destinatario_id = :eu2{$filter}
                 ) participacao
                 GROUP BY participacao.outro_id
             ) conversa
@@ -573,7 +578,7 @@ final class Message {
             ORDER BY ultima.id DESC
             LIMIT 100";
 
-        $linhas = $this->db->runSQL($sql, [
+        return $this->db->runSQL($sql, [
             'eu1' => $membroId,
             'eu2' => $membroId,
             'eu4' => $membroId,
@@ -581,6 +586,64 @@ final class Message {
             'eu6' => $membroId,
             'eu7' => $membroId
         ])->fetchAll();
+    }
+
+    // Os IDs recebidos servem apenas para escolher linhas da lista autorizada.
+    // Um pedido para o ecrã inteiro, sem confirmar leitura ou abrir fotos únicas.
+    public function previews(string $membroId, array $lastIds): array {
+        $lastIds = array_filter(array_slice($lastIds, 0, 10), static fn($id) => ctype_digit((string) $id));
+        if (!$lastIds) return [];
+
+        $parts = [];
+        $params = [];
+        $cutoffs = [];
+        foreach ($this->conversationRows($membroId, $lastIds) ?? [] as $row) {
+            $last = (int) $row['id'];
+
+            $other = (string) $row['outro_id'];
+            $cutoffs[$other] = (int) $row['corte'];
+            // Limitar cada sentido pelo índice (emissor_id, destinatario_id, id).
+            foreach ([[$membroId, $other], [$other, $membroId]] as [$from, $to]) {
+                $n = count($parts);
+                $parts[] = "SELECT id FROM (
+                    SELECT id FROM mensagens_chat
+                    WHERE emissor_id = :sender$n AND destinatario_id = :recipient$n
+                        AND id > :cut$n AND id <= :last$n
+                    ORDER BY id DESC LIMIT 16
+                ) recent$n";
+                $params["sender$n"] = $from;
+                $params["recipient$n"] = $to;
+                $params["cut$n"] = $cutoffs[$other];
+                $params["last$n"] = $last;
+            }
+        }
+        if (!$parts) return [];
+
+        $sql = self::selectSql(false) . ' INNER JOIN (' . implode(' UNION ALL ', $parts)
+            . ') recent ON recent.id = msg.id ORDER BY msg.id DESC';
+        $items = [];
+        $counts = [];
+        foreach ($this->db->runSQL($sql, $params) as $row) {
+            $other = $row['emissor_id'] === $membroId ? $row['destinatario_id'] : $row['emissor_id'];
+            if (!isset($cutoffs[$other]) || ($counts[$other] ?? 0) >= 16) continue;
+            $counts[$other] = ($counts[$other] ?? 0) + 1;
+            if ((int) $row['resposta_a_id'] <= $cutoffs[$other]) {
+                $row['resposta_id'] = $row['resposta_texto'] = null;
+            }
+            $items[] = self::present($row, $membroId);
+        }
+
+        $groups = [];
+        foreach ($this->withReactions(array_reverse($items)) as $item) {
+            $other = $item['minha'] ? $item['destinatario_id'] : $item['emissor_id'];
+            $groups[$other][] = $item;
+        }
+        return $groups;
+    }
+
+    public function conversations(string $membroId): array {
+        $linhas = $this->conversationRows($membroId);
+        if ($linhas === null) return [];
 
         $conversas = array_map(static function (array $linha) use ($membroId): array {
             $foto = basename(trim((string) $linha['outro_foto'])) ?: 'default.webp';

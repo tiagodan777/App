@@ -50,6 +50,25 @@ if (!in_array($metodo, ['GET', 'POST'], true)) {
 }
 
 try {
+    if ($metodo === 'GET' && $api === 'previews' && $outroId === '') {
+        // Libertar a sessão antes de consultar as prévias para o toque não
+        // ter de esperar pela conclusão deste pedido de baixa prioridade.
+        if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
+        $last = $_GET['last'] ?? '';
+        $ids = is_string($last) ? explode(',', $last, 11) : [];
+        $previews = [];
+        foreach ($messages->previews($membroId, $ids) as $peer => $items) {
+            $previews[$peer] = [
+                'last' => $items[array_key_last($items)]['id'],
+                'html' => $twig->render('partials/chat-items.html', [
+                    'mensagens' => $items,
+                    'membro_id' => $membroId
+                ])
+            ];
+        }
+        json_response(['member' => $membroId, 'previews' => $previews]);
+    }
+
     if ($metodo === 'GET' && $api === 'conversations') {
         json_response([
             'success' => true,
@@ -114,7 +133,7 @@ try {
             'chat_fragment' => $fragment,
             'membro_id' => $membroId,
             'outro' => $outro,
-            'mensagens' => $messages->history($membroId, $outroId)
+            'mensagens' => $messages->history($membroId, $outroId, withPhoto: false)
         ]);
 
         return;
