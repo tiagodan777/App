@@ -38,6 +38,8 @@
         href="{{ doc_root }}estilos/account-confirmation.css?v=20261008-email1"
     >
 
+    <link rel="stylesheet" href="{{ doc_root }}estilos/entrada-voltar.css">
+
     <script src="{{ doc_root }}js/navegacao-documento.js?v=20260929-auth3"></script>
 
     <style>
@@ -46,6 +48,17 @@
             font-weight: 700;
             line-height: 1.45;
             text-align: center;
+        }
+
+        /* Botão «Entrar» largo, como os do onboarding. */
+        .margot-auth-login main > form > input[type="submit"] {
+            align-self: stretch;
+            min-height: 54px;
+            margin-top: 18px;
+            border-radius: 999px;
+            font-size: 1.05rem;
+            font-weight: 700;
+            box-shadow: 0 14px 30px -12px rgba(225, 35, 70, 0.7);
         }
 
         [data-login-form][aria-busy="true"] > input[type="submit"] {
@@ -94,6 +107,9 @@
 </head>
 
 <body class="margot-auth-install margot-auth-login">
+    <a href="{{ doc_root }}create-account/" class="margot-voltar" aria-label="Voltar ao início" data-margot-sem-animacao>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </a>
     <main>
         {% if sucesso in ['confirma-email', 'email-pendente'] and not mensagem_erro %}
             <section

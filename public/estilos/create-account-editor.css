@@ -496,3 +496,44 @@
 #menuPrincipal {
     display: none;
 }
+/* Primeira página: as pessoas do exemplo usam as fotos do onboarding em vez de emojis. */
+.margot-demo-pessoa,
+.margot-demo-perfil {
+    overflow: hidden;
+    background-repeat: no-repeat;
+    color: transparent;
+    font-size: 0;
+}
+
+.margot-demo-pessoa-a {
+    background-image: url("../media/onboarding/sofia.jpg");
+    background-size: 180% auto;
+    background-position: 46% 44%;
+}
+
+.margot-demo-pessoa-b {
+    background-image: url("../media/onboarding/miguel.jpg");
+    background-size: 140% auto;
+    background-position: 49% 48%;
+}
+
+.margot-demo-perfil {
+    background-image: url("../media/onboarding/lara.jpg");
+    background-size: cover;
+    background-position: 48% 28%;
+}
+
+/* «Criar conta» um pouco maior e com a sombra dos botões do onboarding. */
+#create-account-form > #introducao > a.entrar {
+    min-width: 220px;
+    padding: 15px 40px;
+    box-sizing: border-box;
+    font-size: 1.1rem;
+    text-align: center;
+    box-shadow: 0 14px 30px -12px rgba(225, 35, 70, 0.7);
+    transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+#create-account-form > #introducao > a.entrar:active {
+    transform: scale(0.96);
+}
