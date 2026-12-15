@@ -149,10 +149,78 @@ public final class MargotSharePlugin: CAPPlugin, CAPBridgedPlugin {
   public let jsName = "MargotShare"
 
   public let pluginMethods: [CAPPluginMethod] = [
-    CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise)
+    CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+    CAPPluginMethod(name: "shareImage", returnType: CAPPluginReturnPromise)
   ]
 
   private var presentingShare = false
+
+  /// Partilha a imagem do cartão de convite (PNG gerado na página), com texto opcional.
+  /// No iPhone não há forma pública de abrir o Instagram ou o TikTok diretamente sem SDK:
+  /// abre o menu de partilha, onde a pessoa escolhe a app.
+  @objc public func shareImage(_ call: CAPPluginCall) {
+    let text = call.getString("text") ?? ""
+
+    guard let raw = call.getString("image"), raw.count <= 8_400_000,
+      let data = Data(base64Encoded: raw, options: .ignoreUnknownCharacters),
+      data.count > 8, data.count <= 6 * 1024 * 1024,
+      data.starts(with: [0x89, 0x50, 0x4E, 0x47]),
+      let image = UIImage(data: data),
+      text.count <= 600
+    else {
+      call.reject("Convite inválido.")
+      return
+    }
+
+    DispatchQueue.main.async { [self] in
+      guard !self.presentingShare,
+        let presenter = self.bridge?.viewController,
+        presenter.viewIfLoaded?.window != nil,
+        presenter.presentedViewController == nil
+      else {
+        call.reject("Não foi possível abrir a partilha agora.")
+        return
+      }
+
+      self.presentingShare = true
+
+      var items: [Any] = [image]
+      if !text.isEmpty { items.append(text) }
+
+      let sheet = UIActivityViewController(
+        activityItems: items,
+        applicationActivities: nil
+      )
+
+      if let popover = sheet.popoverPresentationController {
+        popover.sourceView = presenter.view
+
+        popover.sourceRect = CGRect(
+          x: presenter.view.bounds.midX,
+          y: presenter.view.bounds.midY,
+          width: 1,
+          height: 1
+        )
+
+        popover.permittedArrowDirections = []
+      }
+
+      sheet.completionWithItemsHandler = { [weak self] activity, completed, _, error in
+        self?.presentingShare = false
+
+        if error != nil {
+          call.reject("Não foi possível partilhar o convite.")
+        } else {
+          call.resolve([
+            "cancelled": !completed,
+            "activity": activity?.rawValue ?? ""
+          ])
+        }
+      }
+
+      presenter.present(sheet, animated: true)
+    }
+  }
 
   @objc public func share(_ call: CAPPluginCall) {
     guard let raw = call.getString("url"),
