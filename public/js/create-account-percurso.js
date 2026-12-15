@@ -73,7 +73,27 @@
         });
     }
 
+    // Vibração curta de seleção, como nos gostos.
+    function toque() {
+        try {
+            var capacitor = window.Capacitor;
+
+            if (capacitor && capacitor.isNativePlatform && capacitor.isNativePlatform()) {
+                var plugin = (capacitor.Plugins && capacitor.Plugins.MargotHaptics)
+                    || (capacitor.registerPlugin && capacitor.registerPlugin('MargotHaptics'));
+
+                Promise.resolve(
+                    plugin && plugin.play({ type: 'interaction', profile: 'selection' })
+                ).catch(function () {});
+            } else if (typeof navigator.vibrate === 'function') {
+                navigator.vibrate(5);
+            }
+        } catch (_) {}
+    }
+
     function escolher(campo, valor) {
+        toque();
+
         var input = campo.querySelector('input');
 
         // Tocar outra vez na sugestão escolhida limpa o campo.
@@ -291,6 +311,7 @@
 
         if (!painel || event.target.name !== 'situacao') return;
 
+        toque();
         guardar();
         atualizarSituacao(painel);
     });

@@ -26,14 +26,17 @@
     text-align: right;
 }
 
-/* Se não couber, a escola ou o local passa inteira para a linha de baixo, sem partir palavras. */
+/* O curso ou o cargo numa linha e a escola ou o local de trabalho sempre na linha de baixo. */
 #perfil .perfil-percurso-linha {
     margin: 0;
     display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    column-gap: 0.3em;
+    flex-direction: column;
+    align-items: flex-end;
     overflow-wrap: anywhere;
+}
+
+#perfil .perfil-percurso-linha + .perfil-percurso-linha {
+    margin-top: 6px;
 }
 
 #perfil .perfil-identidade .perfil-identidade-rodape--percurso > [data-daylies-profile] {
