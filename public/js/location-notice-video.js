@@ -8,6 +8,8 @@
   const portraits = new URL('location-demo-young.jpg', assets).href;
   const en = () => window.MargotI18n?.language === 'en';
   const copy = (pt, english) => en() ? english : pt;
+  // No Android a opção chama-se «Permitir sempre» e o próprio pedido abre a página de localização da Margot.
+  const android = () => window.Capacitor?.getPlatform?.() === 'android';
 
   const style = document.createElement('style');
 
@@ -622,10 +624,12 @@
 
         setText(
           '[data-title]',
-          copy(
-            'Ativa a localização “Sempre”',
-            'Allow “Always” location'
-          )
+          android()
+            ? copy('Ativa «Permitir sempre»', 'Turn on “Allow all the time”')
+            : copy(
+              'Ativa a localização “Sempre”',
+              'Allow “Always” location'
+            )
         );
 
         setText(
@@ -636,20 +640,27 @@
           )
         );
 
-        const steps = copy(
-          'Nas definições da Margot, escolhe:<strong>Localização → Sempre</strong>',
-          'In Margot settings, choose:<strong>Location → Always</strong>'
-        );
+        const steps = android()
+          ? copy(
+            'Na localização da Margot, escolhe:<strong>Permitir sempre</strong>',
+            'In Margot’s location access, choose:<strong>Allow all the time</strong>'
+          )
+          : copy(
+            'Nas definições da Margot, escolhe:<strong>Localização → Sempre</strong>',
+            'In Margot settings, choose:<strong>Location → Always</strong>'
+          );
 
         if (instructions.innerHTML !== steps) {
           instructions.innerHTML = steps;
         }
       }
 
-      const label = copy(
-        'Escolher “Sempre” nas definições',
-        'Choose “Always” in Settings'
-      );
+      const label = android()
+        ? copy('Escolher «Permitir sempre»', 'Choose “Allow all the time”')
+        : copy(
+          'Escolher “Sempre” nas definições',
+          'Choose “Always” in Settings'
+        );
 
       if (
         !hide &&
@@ -711,8 +722,10 @@
       stop();
 
       try {
-        const result =
-          await window.MargotBackgroundLocation.openSettings();
+        const location = window.MargotBackgroundLocation;
+        const result = android() && location.requestBackgroundPermission
+          ? await location.requestBackgroundPermission()
+          : await location.openSettings();
 
         if (
           result === false ||
@@ -721,10 +734,15 @@
           throw Error();
         }
       } catch (_) {
-        error.textContent = copy(
-          'Abre Definições → Margot → Localização → Sempre.',
-          'Open Settings → Margot → Location → Always.'
-        );
+        error.textContent = android()
+          ? copy(
+            'Abre as definições da Margot → Permissões → Localização → Permitir sempre.',
+            'Open Margot settings → Permissions → Location → Allow all the time.'
+          )
+          : copy(
+            'Abre Definições → Margot → Localização → Sempre.',
+            'Open Settings → Margot → Location → Always.'
+          );
 
         error.hidden = false;
       } finally {
