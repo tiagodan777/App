@@ -41,6 +41,12 @@ class Percurso {
                 self::$available[$key] = true;
             } catch (Throwable) {
                 self::$available[$key] = false;
+                try {
+                    // A tabela existe mas é a da primeira versão da migração (sem situação nem trabalho).
+                    $db->query('SELECT 1 FROM membros_percurso LIMIT 1');
+                    error_log('[percurso] membros_percurso sem as colunas novas: corre database/curso-instituicao.sql');
+                } catch (Throwable) {
+                }
             }
         }
         return self::$available[$key];
