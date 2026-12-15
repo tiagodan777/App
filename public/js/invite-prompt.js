@@ -1,15 +1,18 @@
 (() => {
     'use strict';
 
-    // Convite na descoberta: num momento aleatório entre 1 e 3 minutos de uso, se houver menos de
-    // 5 pessoas por perto, escurece e desfoca o fundo e mostra o cartão de convite da Margot.
-    // No máximo uma vez por dia; depois de partilhar, descansa 7 dias.
+    // Convite: em qualquer página, num momento aleatório no primeiro minuto depois de abrir a app,
+    // escurece e desfoca o fundo e mostra o cartão de convite da Margot.
+    // No máximo 2 vezes por dia, uma por cada abertura; depois de partilhar, descansa 7 dias.
     if (window.MargotInvitePrompt) return;
 
     const MAX_NEARBY = 5;
-    const FIRST_MS = 60000;
-    const LAST_MS = 180000;
-    const GIVE_UP_MS = 360000;
+    const PER_DAY = 2;
+    const EARLIEST_MS = 5000;
+    const LATEST_MS = 45000;
+    const WINDOW_MS = 60000;
+    // Voltar à app depois de 10 minutos fora conta como uma nova abertura.
+    const NEW_OPEN_AFTER_MS = 10 * 60000;
     const REST_AFTER_SHARE = 7 * 86400000;
 
     const text = (pt, en) =>
@@ -17,10 +20,6 @@
 
     const member = () => String(window.membroId || '');
 
-    let used = 0;
-    let lastTick = Date.now();
-    let target = FIRST_MS + Math.random() * (LAST_MS - FIRST_MS);
-    let done = false;
     let host = null;
     let opening = false;
     let owner = member();
@@ -31,12 +30,18 @@
         return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
     }
 
-    const key = () => 'margot-invite-prompt-v1:' + member();
+    // v2: a contagem recomeçou do zero para todos em 15/12/2026 (a partilha da v1 continua a contar).
+    const key = () => 'margot-invite-prompt-v2:' + member();
+    const oldKey = () => 'margot-invite-prompt-v1:' + member();
+    const openKey = () => 'margot-invite-open-v2:' + member();
 
     function record() {
         try {
             const saved = JSON.parse(localStorage.getItem(key()) || 'null');
-            return saved && typeof saved === 'object' ? saved : {};
+            if (saved && typeof saved === 'object') return saved;
+
+            const old = JSON.parse(localStorage.getItem(oldKey()) || 'null');
+            return Number(old?.sharedAt) ? { sharedAt: Number(old.sharedAt) } : {};
         } catch (_) {
             return {};
         }
@@ -48,12 +53,43 @@
         } catch (_) {}
     }
 
+    function shownToday() {
+        const saved = record();
+        return saved.day === localDay() ? Number(saved.count) || 0 : 0;
+    }
+
     function allowedToday() {
         const saved = record();
 
         if (Number(saved.sharedAt) && Date.now() - Number(saved.sharedAt) < REST_AFTER_SHARE) return false;
 
-        return saved.day !== localDay();
+        return shownToday() < PER_DAY;
+    }
+
+    // A abertura atual da app fica em sessionStorage, para o minuto continuar a contar entre páginas.
+    function newOpen(now = Date.now()) {
+        return {
+            openedAt: now,
+            at: now + EARLIEST_MS + Math.random() * (LATEST_MS - EARLIEST_MS),
+            done: false
+        };
+    }
+
+    function currentOpen() {
+        try {
+            const saved = JSON.parse(sessionStorage.getItem(openKey()) || 'null');
+            if (saved && Number(saved.openedAt)) return saved;
+        } catch (_) {}
+
+        const fresh = newOpen();
+        saveOpen(fresh);
+        return fresh;
+    }
+
+    function saveOpen(value) {
+        try {
+            sessionStorage.setItem(openKey(), JSON.stringify(value));
+        } catch (_) {}
     }
 
     function nearby() {
@@ -72,7 +108,6 @@
         return (
             !member() ||
             document.hidden ||
-            !document.getElementById('gridCanvas') ||
             window.MargotWelcome?.busy ||
             window.MargotDiscoveryTutorial?.busy ||
             window.MargotPermissionUI?.busy ||
@@ -94,6 +129,11 @@
     }
 
     function lead(count) {
+        // Fora da descoberta não se sabe quem está perto.
+        if (!document.getElementById('gridCanvas') || count >= MAX_NEARBY) {
+            return text('Quanto mais amigos na Margot, mais olás.', 'The more friends on Margot, the more hellos.');
+        }
+
         if (count === 0) return text('Ainda não há ninguém por perto.', 'Nobody nearby yet.');
         if (count === 1) return text('Só 1 pessoa por perto.', 'Only 1 person nearby.');
         return text('Só ' + count + ' pessoas por perto.', 'Only ' + count + ' people nearby.');
@@ -128,9 +168,9 @@
             invite ||= await window.MargotInviteCard.fetchInvite();
             cachedInvite = invite;
         } catch (_) {
-            // Sem convite (rede ou servidor), não volta a tentar nesta sessão.
+            // Sem convite (rede ou servidor), não volta a tentar nesta abertura.
             opening = false;
-            done = true;
+            saveOpen({ ...currentOpen(), done: true });
             return false;
         }
 
@@ -224,7 +264,8 @@
         document.body.append(host);
         document.documentElement.classList.add('margot-invite-open');
         window.MargotNoticePacing?.shown('invite');
-        remember({ day: localDay(), shownAt: Date.now() });
+        remember({ day: localDay(), count: shownToday() + 1, shownAt: Date.now() });
+        saveOpen({ ...currentOpen(), done: true });
         window.MargotHaptics?.feedback?.('interaction');
 
         requestAnimationFrame(() => host?.querySelector('.mic-card')?.focus?.({ preventScroll: true }));
@@ -233,36 +274,41 @@
     }
 
     async function tick() {
-        const now = Date.now();
-        const delta = Math.min(now - lastTick, 2000);
-        lastTick = now;
-
         if (member() !== owner) {
             owner = member();
-            used = 0;
-            done = false;
-            target = FIRST_MS + Math.random() * (LAST_MS - FIRST_MS);
             cachedInvite = null;
             close('member');
         }
 
-        if (done || host || opening) return;
-        if (blocked()) return;
+        if (!member() || host || opening) return;
 
-        // Só conta o tempo em que a pessoa está mesmo a usar a descoberta.
-        used += delta;
+        const open = currentOpen();
+        const now = Date.now();
 
-        if (used < target) return;
+        if (open.done || now < open.at) return;
 
-        if (used > GIVE_UP_MS || !allowedToday()) {
-            done = true;
+        // Só no primeiro minuto depois de abrir; se não houve um momento calmo, fica para a próxima abertura.
+        if (now > open.openedAt + WINDOW_MS || !allowedToday()) {
+            saveOpen({ ...open, done: true });
             return;
         }
 
-        if (nearby() >= MAX_NEARBY || !calm()) return;
+        if (blocked() || !calm()) return;
 
-        if (await show()) done = true;
+        await show();
     }
+
+    let hiddenAt = 0;
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            hiddenAt = Date.now();
+            return;
+        }
+
+        if (hiddenAt && Date.now() - hiddenAt >= NEW_OPEN_AFTER_MS) saveOpen(newOpen());
+        hiddenAt = 0;
+    });
 
     document.addEventListener('margot:page-leave', () => close('page'));
     setInterval(tick, 1000);

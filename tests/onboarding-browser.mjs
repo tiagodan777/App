@@ -342,17 +342,15 @@ for (const platform of ['android', 'ios']) {
   await context.close();
 }
 
-// 8. Convite: aparece com menos de 5 pessoas, entre 1 e 3 minutos, uma vez por dia.
+// 8. Convite: aparece no primeiro minuto depois de abrir a app, no máximo 2 vezes por dia.
 {
   const { page, context, errors } = await open({ people: 3 }, { clock: true });
   inviteRequests = 0;
-  await page.clock.runFor(55000);
-  check(!await page.evaluate(() => window.MargotInvitePrompt.visible), 'não aparece no primeiro minuto');
-  for (let i = 0; i < 4 && !await page.evaluate(() => window.MargotInvitePrompt.visible); i++) {
-    await page.clock.runFor(35000);
-  }
+  await page.clock.runFor(4000);
+  check(!await page.evaluate(() => window.MargotInvitePrompt.visible), 'não aparece logo ao abrir');
+  await page.clock.runFor(42000);
   await page.locator('.mip .mic-card').waitFor();
-  check(await page.evaluate(() => window.MargotInvitePrompt.visible), 'aparece entre 1 e 3 minutos');
+  check(await page.evaluate(() => window.MargotInvitePrompt.visible), 'aparece no primeiro minuto');
   equal(inviteRequests, 1, 'pede os dados do convite uma vez');
   check((await page.locator('.mip-lead').innerText()).includes('Só 3 pessoas por perto.'), 'diz quantas pessoas há');
   equal(await page.locator('.mip .mic-target').count(), 4, 'Instagram, Mensagens, WhatsApp e TikTok');
@@ -364,17 +362,51 @@ for (const platform of ['android', 'ios']) {
   const whatsapp = await page.evaluate(() => window.opened[0]);
   check(whatsapp.startsWith('https://wa.me/?text=') && decodeURIComponent(whatsapp).includes(INVITE), 'WhatsApp com a ligação');
   check(!await page.evaluate(() => window.MargotInvitePrompt.visible), 'fecha depois de partilhar');
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('margot-invite-prompt-v1:' + window.membroId)));
-  check(saved.sharedAt > 0 && typeof saved.day === 'string', 'guarda a partilha para descansar 7 dias');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('margot-invite-prompt-v2:' + window.membroId)));
+  check(saved.sharedAt > 0 && saved.count === 1 && typeof saved.day === 'string', 'conta a vez e guarda a partilha para descansar 7 dias');
   equal(errors, [], 'sem erros no convite');
   await context.close();
 }
 
-// 9. Convite: não aparece com 5 ou mais pessoas por perto.
+// 9. Convite: uma vez por abertura, 2 por dia, em qualquer página; a contagem antiga (v1) recomeça.
 {
   const { page, context } = await open({ people: 6 }, { clock: true });
-  await page.clock.runFor(200000);
-  check(!await page.evaluate(() => window.MargotInvitePrompt.visible), 'com gente por perto, não incomoda');
+  const visible = () => page.evaluate(() => window.MargotInvitePrompt.visible);
+  const reopen = () => page.evaluate(() => { sessionStorage.removeItem('margot-invite-open-v2:' + window.membroId); });
+  // O cartão espera pelos dados do convite: dá-lhe uns segundos depois do momento escolhido.
+  const settle = async () => { for (let i = 0; i < 8 && !await visible(); i++) await page.clock.runFor(1000); };
+  await page.evaluate(() => {
+    const today = new Date();
+    const day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
+    localStorage.setItem('margot-invite-prompt-v1:' + window.membroId, JSON.stringify({ day, shownAt: Date.now() }));
+    document.getElementById('gridCanvas').remove();
+  });
+  await page.clock.runFor(46000);
+  await settle();
+  check(await visible(), 'a contagem de hoje recomeçou e aparece fora da descoberta');
+  check((await page.locator('.mip-lead').innerText()).includes('Quanto mais amigos na Margot'), 'fora da descoberta não fala de quem está perto');
+  await page.evaluate(() => window.MargotInvitePrompt.close());
+  await page.clock.runFor(60000);
+  check(!await visible(), 'só uma vez por abertura');
+  await reopen();
+  await page.clock.runFor(46000);
+  await settle();
+  check(await visible(), 'segunda abertura, segunda vez');
+  await page.evaluate(() => window.MargotInvitePrompt.close());
+  await reopen();
+  await page.clock.runFor(70000);
+  check(!await visible(), 'no máximo 2 vezes por dia');
+  await context.close();
+}
+
+// 9b. Convite: se não houve um momento calmo no primeiro minuto, fica para a próxima abertura.
+{
+  const { page, context } = await open({}, { clock: true });
+  await page.evaluate(() => document.body.setAttribute('aria-busy', 'true'));
+  await page.clock.runFor(65000);
+  await page.evaluate(() => document.body.removeAttribute('aria-busy'));
+  await page.clock.runFor(30000);
+  check(!await page.evaluate(() => window.MargotInvitePrompt.visible), 'depois do primeiro minuto já não aparece');
   await context.close();
 }
 
