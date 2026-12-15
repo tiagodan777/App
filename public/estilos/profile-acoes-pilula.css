@@ -1,17 +1,11 @@
-/* Mensagem, Hey e Conectar numa pílula própria, logo abaixo do cartão do nome. */
+/* Mensagem, Hey e Conectar logo abaixo do cartão do nome, sem caixa à volta:
+   o Hey largo ao centro e a mensagem e o Conectar em círculos de vidro, como o cartão. */
 #perfil .perfil-acoes-pilula {
     position: relative;
     z-index: 5;
     box-sizing: border-box;
     width: calc(100% - 8px);
-    margin: 10px 0 0 auto;
-    padding: 7px;
-    border: 1px solid rgba(22, 21, 25, 0.055);
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.88);
-    -webkit-backdrop-filter: blur(21px);
-    backdrop-filter: blur(21px);
-    box-shadow: var(--perfil-sombra);
+    margin: 12px 0 0 auto;
 }
 
 #perfil .perfil-acoes-pilula > .perfil-acoes {
@@ -20,11 +14,52 @@
     flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
 }
 
-#perfil .perfil-acoes-pilula .perfil-mensagem {
-    flex: 0 0 44px;
+#perfil .perfil-acoes-pilula .perfil-mensagem,
+#perfil .perfil-acoes-pilula .perfil-conectar {
+    box-sizing: border-box;
+    flex: 0 0 52px;
+    width: 52px;
+    height: 52px;
+    min-height: 52px;
+    padding: 0;
+    border: 1px solid rgba(22, 21, 25, 0.055);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.88);
+    -webkit-backdrop-filter: blur(21px);
+    backdrop-filter: blur(21px);
+    box-shadow: var(--perfil-sombra);
+    color: var(--perfil-preto);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#perfil .perfil-acoes-pilula .perfil-mensagem svg,
+#perfil .perfil-acoes-pilula .perfil-conectar-icone,
+#perfil .perfil-acoes-pilula .perfil-conectar-icone svg {
+    width: 22px;
+    height: 22px;
+}
+
+/* O nome do botão continua no aria-label («Conectar com…» / «Desconectar de…»). */
+#perfil .perfil-acoes-pilula .perfil-conectar-label {
+    display: none;
+}
+
+#perfil .perfil-acoes-pilula .perfil-conectar.a-espera {
+    border-color: rgba(225, 35, 70, 0.34);
+    background: rgba(225, 35, 70, 0.09);
+    color: var(--perfil-vermelho);
+}
+
+#perfil .perfil-acoes-pilula .perfil-conectar.ligado {
+    border-color: transparent;
+    background: #29251f;
+    color: #fffaf0;
+    box-shadow: 0 9px 24px rgba(41, 37, 31, 0.18);
 }
 
 /* O Hey é a ação principal: ocupa o espaço que sobra. */
@@ -32,13 +67,10 @@
 #perfil .perfil-acoes-pilula #enviar-hey-perfil.perfil-hey {
     flex: 1 1 auto !important;
     min-width: 0 !important;
-    height: 44px !important;
-    min-height: 44px !important;
-}
-
-#perfil .perfil-acoes-pilula .perfil-conectar {
-    flex: 0 0 auto;
-    min-height: 44px;
+    height: 52px !important;
+    min-height: 52px !important;
+    box-shadow: 0 10px 26px rgba(225, 35, 70, 0.22) !important;
+    font-size: 18px !important;
 }
 
 @media (max-width: 370px) {
@@ -60,8 +92,15 @@
 }
 
 @media (prefers-color-scheme: dark) {
-    #perfil .perfil-acoes-pilula {
+    #perfil .perfil-acoes-pilula .perfil-mensagem,
+    #perfil .perfil-acoes-pilula .perfil-conectar {
         border-color: var(--line);
-        background: var(--surface);
+        background: var(--surface-soft);
+        color: var(--text);
+    }
+
+    #perfil .perfil-acoes-pilula .perfil-conectar.ligado {
+        background: #f5f5f7;
+        color: #17171b;
     }
 }
