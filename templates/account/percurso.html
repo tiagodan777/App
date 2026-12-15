@@ -1,0 +1,268 @@
+<div id="percurso" data-percurso-url="{{ doc_root }}create-account-percurso">
+    <style>
+        #create-account-form:has(> #percurso) {
+            justify-content: flex-start;
+        }
+
+        #create-account-form > #percurso {
+            min-height: 0;
+            margin: 0 auto;
+            padding-top: max(18svh, env(safe-area-inset-top));
+            padding-bottom: max(28px, env(safe-area-inset-bottom));
+            justify-content: flex-start;
+            gap: 8px;
+        }
+
+        #percurso .percurso-ajuda {
+            margin: 0;
+            color: #666;
+            text-align: center;
+            align-items: center;
+            line-height: 1.4;
+        }
+
+        #percurso .percurso-campo {
+            position: relative;
+            width: min(80%, 560px);
+            margin: 14px 0 0;
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 4px;
+        }
+
+        #percurso .percurso-campo small {
+            color: #777;
+            font-size: 13px;
+        }
+
+        #percurso .percurso-entrada {
+            position: relative;
+        }
+
+        #percurso .percurso-resultados {
+            position: absolute;
+            z-index: 5;
+            top: 100%;
+            left: 0;
+            right: 0;
+            margin: 4px 0 0;
+            padding: 4px 0;
+            list-style: none;
+            border: 1px solid #dedee2;
+            border-radius: 14px;
+            background: #fff;
+            box-shadow: 0 10px 28px rgba(20, 18, 28, 0.12);
+        }
+
+        #percurso .percurso-resultados button {
+            width: 100%;
+            min-height: 44px;
+            padding: 10px 14px;
+            border: 0;
+            background: transparent;
+            color: #252329;
+            text-align: left;
+            font: inherit;
+            cursor: pointer;
+        }
+
+        #percurso .percurso-resultados button:hover,
+        #percurso .percurso-resultados button:focus-visible {
+            background: #f4f3f6;
+        }
+
+        #percurso .percurso-sugestoes {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        #percurso .percurso-sugestoes:empty {
+            display: none;
+        }
+
+        #percurso .percurso-sugestao {
+            min-height: 40px;
+            margin: 0;
+            padding: 8px 13px;
+            border: 1px solid #dedee2;
+            border-radius: 999px;
+            background: #fff;
+            color: #252329;
+            font: inherit;
+            font-size: 14px;
+            cursor: pointer;
+            overflow-wrap: anywhere;
+            max-width: 100%;
+        }
+
+        #percurso .percurso-sugestao[aria-pressed="true"] {
+            background: #e12346;
+            border-color: #e12346;
+            color: #fff;
+        }
+
+        #percurso button:focus-visible {
+            outline: 2px solid #e12346;
+            outline-offset: 3px;
+        }
+
+        #percurso .percurso-grupo {
+            width: min(80%, 560px);
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        #percurso .percurso-grupo .percurso-campo {
+            width: 100%;
+        }
+
+        #percurso .percurso-grupo h2 {
+            margin: 18px 0 0;
+            font-size: 15px;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+            color: #8a8592;
+        }
+
+        #percurso .percurso-grupo h2[hidden] + .percurso-campo {
+            margin-top: 6px;
+        }
+
+        #percurso [hidden] {
+            display: none !important;
+        }
+    </style>
+
+    <h1 data-percurso-titulo>O que estudas e onde?</h1>
+
+    <p class="percurso-ajuda">
+        Aparece no teu perfil, ao lado da idade. Podes deixar em branco.
+    </p>
+
+    <section class="percurso-grupo" data-percurso-grupo="estudo" aria-labelledby="percurso-estudo-titulo">
+        <h2 id="percurso-estudo-titulo" data-percurso-subtitulo hidden>Estudo</h2>
+
+        <div class="percurso-campo" data-percurso-tipo="curso">
+            <label for="curso">Curso</label>
+
+            <div class="percurso-entrada">
+                <input
+                    type="text"
+                    name="curso"
+                    id="curso"
+                    maxlength="80"
+                    autocomplete="off"
+                    placeholder="Ex.: Medicina Veterinária"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-controls="curso-resultados"
+                >
+
+                <ul class="percurso-resultados" id="curso-resultados" role="listbox" aria-label="Cursos encontrados" hidden></ul>
+            </div>
+
+            <div class="percurso-sugestoes" data-percurso-sugestoes aria-label="Cursos sugeridos"></div>
+        </div>
+
+        <div class="percurso-campo" data-percurso-tipo="instituicao">
+            <label for="instituicao">Onde estudas</label>
+
+            <div class="percurso-entrada">
+                <input
+                    type="text"
+                    name="instituicao"
+                    id="instituicao"
+                    maxlength="80"
+                    autocomplete="off"
+                    placeholder="Ex.: UTAD"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-controls="instituicao-resultados"
+                >
+
+                <ul class="percurso-resultados" id="instituicao-resultados" role="listbox" aria-label="Escolas e universidades encontradas" hidden></ul>
+            </div>
+
+            <small>Universidade, politécnico ou escola.</small>
+
+            <div class="percurso-sugestoes" data-percurso-sugestoes aria-label="Escolas e universidades sugeridas"></div>
+        </div>
+    </section>
+
+    <section class="percurso-grupo" data-percurso-grupo="trabalho" aria-labelledby="percurso-trabalho-titulo">
+        <h2 id="percurso-trabalho-titulo" data-percurso-subtitulo hidden>Trabalho</h2>
+
+        <div class="percurso-campo" data-percurso-tipo="profissao">
+            <label for="profissao">Profissão</label>
+
+            <div class="percurso-entrada">
+                <input
+                    type="text"
+                    name="profissao"
+                    id="profissao"
+                    maxlength="80"
+                    autocomplete="off"
+                    placeholder="Ex.: Enfermeiro(a)"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-controls="profissao-resultados"
+                >
+
+                <ul class="percurso-resultados" id="profissao-resultados" role="listbox" aria-label="Profissões encontradas" hidden></ul>
+            </div>
+
+            <div class="percurso-sugestoes" data-percurso-sugestoes aria-label="Profissões sugeridas"></div>
+        </div>
+
+        <div class="percurso-campo" data-percurso-tipo="local_trabalho">
+            <label for="local_trabalho">Onde trabalhas</label>
+
+            <div class="percurso-entrada">
+                <input
+                    type="text"
+                    name="local_trabalho"
+                    id="local_trabalho"
+                    maxlength="80"
+                    autocomplete="off"
+                    placeholder="Ex.: Hospital de São João"
+                    role="combobox"
+                    aria-autocomplete="list"
+                    aria-expanded="false"
+                    aria-controls="local_trabalho-resultados"
+                >
+
+                <ul class="percurso-resultados" id="local_trabalho-resultados" role="listbox" aria-label="Locais de trabalho encontrados" hidden></ul>
+            </div>
+
+            <small>Empresa, loja, hospital, escola…</small>
+
+            <div class="percurso-sugestoes" data-percurso-sugestoes aria-label="Locais de trabalho sugeridos"></div>
+        </div>
+    </section>
+
+    <nav class="anterior-proximo">
+        {% if modo_edicao %}
+            <a data-etapa="#situacao" data-sem-validar="true" class="anterior">
+                Anterior
+            </a>
+
+            <button type="submit" class="proximo guardar-secao">Guardar e sair</button>
+        {% else %}
+            <a data-etapa="#situacao" class="anterior">
+                Anterior
+            </a>
+
+            <a data-etapa="#contactos" class="proximo">
+                Próximo
+            </a>
+        {% endif %}
+    </nav>
+</div>

@@ -79,6 +79,10 @@ if ($page === 'create-account-autocompletar') {
     }
 }
 
+if ($page === 'create-account-percurso') {
+    limitarRota('path-search', $sessaoOuEndereco, 240, 60);
+}
+
 if ($page === 'safety' && $metodo === 'POST') {
     $acaoSeguranca = trim((string) ($_POST['action'] ?? ''));
     if ($acaoSeguranca === 'report') {

@@ -118,6 +118,40 @@ CREATE TABLE "membros_gostos" (
     FOREIGN KEY (hobbie_id) REFERENCES hobbies(id)
 );
 
+CREATE TABLE "cursos" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+    "nome" TEXT NOT NULL COLLATE NOCASE UNIQUE
+);
+
+CREATE TABLE "instituicoes" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+    "nome" TEXT NOT NULL COLLATE NOCASE UNIQUE
+);
+
+CREATE TABLE "profissoes" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+    "nome" TEXT NOT NULL COLLATE NOCASE UNIQUE
+);
+
+CREATE TABLE "locais_trabalho" (
+    "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+    "nome" TEXT NOT NULL COLLATE NOCASE UNIQUE
+);
+
+CREATE TABLE "membros_percurso" (
+    "membro_id" TEXT NOT NULL PRIMARY KEY,
+    "situacao" TEXT NOT NULL CHECK (situacao IN ('estuda', 'trabalha', 'ambos', 'nenhum')),
+    "curso_id" INTEGER DEFAULT NULL,
+    "instituicao_id" INTEGER DEFAULT NULL,
+    "profissao_id" INTEGER DEFAULT NULL,
+    "local_trabalho_id" INTEGER DEFAULT NULL,
+    FOREIGN KEY (membro_id) REFERENCES membros(id) ON DELETE CASCADE,
+    FOREIGN KEY (curso_id) REFERENCES cursos(id),
+    FOREIGN KEY (instituicao_id) REFERENCES instituicoes(id),
+    FOREIGN KEY (profissao_id) REFERENCES profissoes(id),
+    FOREIGN KEY (local_trabalho_id) REFERENCES locais_trabalho(id)
+);
+
 CREATE TABLE "membro_hoje" (
     "membro_id" TEXT NOT NULL,
     "nota" TEXT DEFAULT NULL,

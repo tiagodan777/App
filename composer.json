@@ -19,6 +19,7 @@
     "test": [
       "@php tests/run.php",
       "@php tests/taste-affinity.php",
+      "@php tests/percurso.php",
       "@php tests/conversation-continuation.php",
       "@php tests/transport-proximity.php",
       "@php tests/proximity-v2.php",

@@ -18,6 +18,8 @@
         '#nascimento',
         '#sexo',
         '#gostos',
+        '#situacao',
+        '#percurso',
         '#contactos',
         '#descricao',
         '#fotos',
@@ -260,11 +262,25 @@
             var personal = (campo === 'nome' && (dados.primeiro_nome || dados.ultimo_nome))
                 || (campo === 'sobre_ti' && dados.sobre_ti)
                 || (campo === 'gostos' && Array.isArray(dados.gostos) && dados.gostos.length)
+                || (campo === 'percurso' && resumoPercurso() !== '')
                 || (campo === 'contactos' && (dados.email || dados.telefone));
             if (personal) $resumo.attr('data-i18n-skip', '');
             else $resumo.removeAttr('data-i18n-skip');
             $resumo.text(texto);
         }
+    }
+
+    function resumoPercurso() {
+        var campos = {
+            estuda: ['curso', 'instituicao'],
+            trabalha: ['profissao', 'local_trabalho'],
+            ambos: ['curso', 'instituicao', 'profissao', 'local_trabalho']
+        }[dados.situacao] || [];
+
+        return campos
+            .map(function (campo) { return String(dados[campo] || '').trim(); })
+            .filter(Boolean)
+            .join(' · ');
     }
 
     function resumoPermissoes() {
@@ -335,6 +351,15 @@
 
         definirResumo('genero', textoGenero(dados.genero));
         definirResumo('gostos', resumoGostos);
+
+        definirResumo(
+            'percurso',
+            resumir(resumoPercurso(), 58) || (
+                dados.situacao === 'nenhum'
+                    ? 'Nada aparece no teu perfil'
+                    : 'Ainda não indicaste o que estudas ou fazes'
+            )
+        );
 
         definirResumo(
             'sobre_ti',
@@ -668,6 +693,26 @@
                 campo: 'hobbie',
                 mensagem:
                     'Revê os teus gostos. Podes adicionar até 30 e cada um pode ter no máximo 80 caracteres.'
+            };
+        }
+
+        if (!['estuda', 'trabalha', 'ambos', 'nenhum'].includes(textoGuardado('situacao'))) {
+            return {
+                etapa: '#situacao',
+                campo: 'situacao',
+                mensagem: 'Diz-nos se estudas, trabalhas, as duas coisas ou nenhuma.'
+            };
+        }
+
+        var campoPercurso = ['curso', 'instituicao', 'profissao', 'local_trabalho'].find(function (nome) {
+            return comprimentoTexto(textoGuardado(nome)) > 80;
+        });
+
+        if (campoPercurso) {
+            return {
+                etapa: '#percurso',
+                campo: campoPercurso,
+                mensagem: 'Usa até 80 caracteres em cada resposta sobre estudos e trabalho.'
             };
         }
 

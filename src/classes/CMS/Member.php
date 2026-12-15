@@ -38,6 +38,7 @@ class Member {
             'ultimo_nome' => $value('ultimo_nome'),
             'genero' => $value('genero'),
             'gostos' => $this->normalizarGostos($input['gostos'] ?? []),
+            'percurso' => Percurso::fromInput($input),
             'telefone' => $value('telefone'),
             'email' => $value('email'),
             'sobre_ti' => $value('sobre_ti'),
@@ -76,6 +77,21 @@ class Member {
         }
         if ($has('gostos')) {
             $changes['gostos'] = $data['gostos'];
+        }
+        if ($has('situacao') || $has('percurso')) {
+            // A situação escolhe as perguntas; os textos são opcionais.
+            $messages = [
+                'curso' => 'Usa até 80 caracteres no curso.',
+                'instituicao' => 'Usa até 80 caracteres no sítio onde estudas.',
+                'profissao' => 'Usa até 80 caracteres na profissão.',
+                'local_trabalho' => 'Usa até 80 caracteres no sítio onde trabalhas.'
+            ];
+            foreach ($messages as $field => $message) {
+                if (!Percurso::valid($data['percurso'][$field])) {
+                    $errors[$field] = $message;
+                }
+            }
+            $changes['percurso'] = $data['percurso'];
         }
         if ($has('contactos')) {
             if (!Validate::isEmail($data['email'])) {
@@ -154,6 +170,7 @@ class Member {
                 ORDER BY h.nome',
             ['id' => $id]
         )->fetchAll();
+        $member += (new Percurso($this->db))->forMember($id);
         if (!$member['fotos']) {
             $member['fotos'] = [['id' => null, 'nome_arquivo' => 'default.webp', 'ordem' => 1]];
         }
@@ -205,6 +222,9 @@ class Member {
                 throw new \RuntimeException('Não foi possível obter o membro criado.');
             }
             $this->sincronizarGostos((string) $id, $tastes);
+            if (is_array($member['percurso'] ?? null)) {
+                (new Percurso($this->db))->save((string) $id, $member['percurso']);
+            }
             if ($managesTransaction) {
                 $this->db->commit();
             }
@@ -226,7 +246,8 @@ class Member {
         }
         $hasTastes = array_key_exists('gostos', $changes);
         $tastes = $hasTastes ? $this->normalizarGostos($changes['gostos']) : [];
-        unset($changes['gostos'], $changes['dia'], $changes['mes'], $changes['ano']);
+        $pathValues = is_array($changes['percurso'] ?? null) ? $changes['percurso'] : null;
+        unset($changes['gostos'], $changes['percurso'], $changes['dia'], $changes['mes'], $changes['ano']);
         $columns = [
             'primeiro_nome' => 'primeiro_nome',
             'ultimo_nome' => 'ultimo_nome',
@@ -266,7 +287,7 @@ class Member {
                 throw new \RuntimeException('Não foi possível proteger a palavra-passe.');
             }
         }
-        if (!$sets && !$hasTastes) {
+        if (!$sets && !$hasTastes && $pathValues === null) {
             return true;
         }
         $managesTransaction = !$this->db->inTransaction();
@@ -279,6 +300,9 @@ class Member {
             }
             if ($hasTastes) {
                 $this->sincronizarGostos($id, $tastes);
+            }
+            if ($pathValues !== null) {
+                (new Percurso($this->db))->save($id, $pathValues);
             }
             if ($managesTransaction) {
                 $this->db->commit();
@@ -474,6 +498,7 @@ class Member {
                 ['DELETE FROM casa_noites WHERE membro_id = :id', $one]
             ] : []),
             ['DELETE FROM membros_gostos WHERE membro_id = :id', $one],
+            ...(Percurso::available($this->db) ? [['DELETE FROM membros_percurso WHERE membro_id = :id', $one]] : []),
             ['DELETE FROM fotos_perfil WHERE membro_id = :id', $one]
         ];
         try {

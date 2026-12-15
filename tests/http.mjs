@@ -222,6 +222,40 @@ export async function testHttp(run) {
         success: true
     });
 
+    add('Registar conta de trabalhador-estudante', 'create-account', 200, {
+        method: 'POST',
+        form: { ...account, email: 'curso@example.test', situacao: 'ambos', curso: 'Medicina Veterinária',
+            instituicao: 'UTAD', profissao: 'Barista', local_trabalho: 'Starbucks' },
+        success: true,
+        query: { guest: '1' }
+    });
+
+    add('Registo com curso demasiado longo', 'create-account', 422, {
+        method: 'POST',
+        form: { ...account, email: 'longo@example.test', situacao: 'estuda', curso: 'a'.repeat(81) },
+        query: { guest: '1' }
+    });
+
+    add('Editar estudos e trabalho', 'create-account', 200, {
+        method: 'POST',
+        form: { modo: 'editar', secao: 'percurso', situacao: 'trabalha', profissao: 'Designer', local_trabalho: 'Empresa Nova' },
+        success: true
+    });
+
+    add('Editar situação para nenhum', 'create-account', 200, {
+        method: 'POST',
+        form: { modo: 'editar', secao: 'situacao', situacao: 'nenhum' },
+        success: true
+    });
+
+    add('Sugestões de curso', 'create-account-percurso', 200, {
+        query: { tipo: 'curso', sugestoes: '1', guest: '1' }
+    });
+
+    add('Pesquisa de instituição com tipo inválido', 'create-account-percurso', 422, {
+        query: { tipo: 'membros', termo: 'a', guest: '1' }
+    });
+
     add('Editar sem sessão', 'create-account', 401, {
         method: 'POST',
         form: { modo: 'editar' },

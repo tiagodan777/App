@@ -9,6 +9,7 @@ class CMS {
     private $notification = null;
     private $safety = null;
     private $hobbie = null;
+    private $percurso = null;
     private $cookie = null;
     private $token = null;
     private $session = null;
@@ -33,6 +34,10 @@ class CMS {
 
     public function getHobbie() {
         return $this->hobbie ??= new Hobbie($this->db);
+    }
+
+    public function getPercurso() {
+        return $this->percurso ??= new Percurso($this->db);
     }
 
     public function getCookie() {

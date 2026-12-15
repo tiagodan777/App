@@ -1,0 +1,45 @@
+/* Estudo e/ou trabalho, na linha da idade, do lado oposto. Uma linha por cada. */
+#perfil .perfil-identidade .perfil-identidade-rodape.perfil-identidade-rodape--percurso {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+}
+
+#perfil .perfil-identidade .perfil-identidade-rodape--percurso > .perfil-idade {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+#perfil .perfil-identidade .perfil-identidade-rodape--percurso > .perfil-percurso {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    min-width: 0;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    color: var(--perfil-texto, #303038);
+    font-size: 15px;
+    line-height: 1.3;
+    text-align: right;
+}
+
+#perfil .perfil-percurso-linha {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+#perfil .perfil-identidade .perfil-identidade-rodape--percurso > [data-daylies-profile] {
+    grid-column: 1 / -1;
+    grid-row: auto;
+}
+
+#perfil .perfil-percurso-curso {
+    font-weight: 500;
+}
+
+#perfil .perfil-percurso-local {
+    color: var(--perfil-suave, #817d87);
+    font-weight: 300;
+}

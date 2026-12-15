@@ -1,0 +1,120 @@
+<div id="situacao">
+    <style>
+        #situacao .situacao-ajuda {
+            align-items: center;
+            margin: 0 0 6px;
+            color: #666;
+            text-align: center;
+            line-height: 1.4;
+        }
+
+        #situacao .situacao-opcoes {
+            width: min(88%, 560px);
+            margin: 8px 0 0;
+            padding: 0;
+            border: 0;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        #situacao .situacao-opcoes legend {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip: rect(0 0 0 0);
+        }
+
+        #situacao .situacao-opcao span {
+            min-height: 92px;
+            flex-direction: column;
+            gap: 6px;
+            font-weight: 700;
+        }
+
+        #situacao .situacao-opcao span i {
+            font-size: 24px;
+            font-style: normal;
+            line-height: 1;
+        }
+
+        #situacao .situacao-nota {
+            width: min(88%, 560px);
+            margin: 14px 0 0;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: #f4f3f6;
+            color: #4c4954;
+            text-align: center;
+            align-items: center;
+            line-height: 1.4;
+        }
+
+        #situacao [data-situacao-aviso] {
+            align-items: center;
+            margin: 10px 0 0;
+            color: #bd1632;
+        }
+
+        #situacao [hidden] {
+            display: none !important;
+        }
+    </style>
+
+    <h1>Estudas ou trabalhas?</h1>
+
+    <p class="situacao-ajuda">Escolhe o que se aplica a ti agora.</p>
+
+    <fieldset class="situacao-opcoes">
+        <legend>Estudas ou trabalhas?</legend>
+
+        <label class="objetivo-opcao situacao-opcao">
+            <input type="radio" name="situacao" value="estuda">
+            <span><i aria-hidden="true">🎓</i>Estudo</span>
+        </label>
+
+        <label class="objetivo-opcao situacao-opcao">
+            <input type="radio" name="situacao" value="trabalha">
+            <span><i aria-hidden="true">💼</i>Trabalho</span>
+        </label>
+
+        <label class="objetivo-opcao situacao-opcao">
+            <input type="radio" name="situacao" value="ambos">
+            <span><i aria-hidden="true">📚</i>Estudo e trabalho</span>
+        </label>
+
+        <label class="objetivo-opcao situacao-opcao">
+            <input type="radio" name="situacao" value="nenhum">
+            <span><i aria-hidden="true">🌱</i>Nenhum, de momento</span>
+        </label>
+    </fieldset>
+
+    <p class="situacao-nota" data-situacao-nota role="status" hidden>
+        Não aparece nada no teu perfil: esse espaço fica simplesmente vazio.
+    </p>
+
+    <p data-situacao-aviso role="alert" hidden>Escolhe uma opção para continuar.</p>
+
+    <nav class="anterior-proximo">
+        {% if modo_edicao %}
+            <a data-etapa="#editar-perfil" data-sem-validar="true" class="anterior">
+                Voltar à lista
+            </a>
+
+            <a data-etapa="#percurso" class="proximo" data-situacao-seguinte>
+                Próximo
+            </a>
+
+            <button type="submit" class="proximo guardar-secao" data-situacao-guardar hidden>Guardar e sair</button>
+        {% else %}
+            <a data-etapa="#gostos" class="anterior">
+                Anterior
+            </a>
+
+            <a data-etapa="#percurso" class="proximo" data-situacao-seguinte>
+                Próximo
+            </a>
+        {% endif %}
+    </nav>
+</div>
