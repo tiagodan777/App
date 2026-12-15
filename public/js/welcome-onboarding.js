@@ -380,6 +380,12 @@
       [text('Manter apenas durante a utilização', 'Keep Only While Using'), false],
       [text('Mudar para Permitir sempre', 'Change to Always Allow'), true]
     ],
+    // Android 11+: a página de localização da Margot, só com as duas opções que importam.
+    androidAlways: (label) => [
+      text('Acesso à localização para a Margot', 'Location access for Margot'),
+      [label || text('Permitir sempre', 'Allow all the time'), true],
+      [text('Permitir apenas durante a utilização da app', 'Allow only while using the app'), false]
+    ],
     iosNotifications: () => [
       text('“Margot” gostaria de enviar notificações', '“Margot” Would Like to Send You Notifications'),
       [text('Não permitir', 'Don’t Allow'), false],
@@ -401,8 +407,8 @@
     node.style.backgroundPosition = profile.position;
   }
 
-  function mockAlert(kind, ios, row = false) {
-    const [question, ...options] = sceneText[kind]();
+  function mockAlert(kind, ios, row = false, arg) {
+    const [question, ...options] = sceneText[kind](arg);
     const mock = document.createElement('div');
 
     mock.className = 'mock ' + (ios ? 'ios' : 'android') + (row ? ' row' : '');
@@ -503,7 +509,10 @@
           '<span class="wave"></span><span class="wave"></span><span class="bubble"></span>';
         ownPhoto(scene.querySelector('img'));
         scene.querySelector('.bubble').textContent = 'Hey 👋';
-        scene.append(mockAlert('iosAlways', true, true));
+        // A mesma cena nos dois sistemas; só o alerta imita o do próprio telemóvel.
+        scene.append(data.android
+          ? mockAlert('androidAlways', false, false, data.label)
+          : mockAlert('iosAlways', true, true));
         break;
       }
 
@@ -2210,16 +2219,19 @@
       ) {
         screen(
           'paper',
-          text('Um toque em «Permitir sempre».', 'One tap on “Allow all the time”.'),
           text(
-            'Assim continuas visível e recebes os olás de quem passa por ti, mesmo com a Margot fechada.',
-            'That way you stay visible and get hellos from people passing by, even with Margot closed.'
+            'Mesmo com o telemóvel no bolso.',
+            'Even with your phone in your pocket.'
+          ),
+          text(
+            'Com «Permitir sempre», continuas visível e recebes os olás de quem passa por ti, mesmo com a Margot fechada.',
+            'With “Allow all the time”, you stay visible and get hellos from people passing by, even with Margot closed.'
           ),
           {
-            scene: 'android-always',
+            scene: 'always',
             step: 2,
             label: labels[2],
-            data: { label: state.background_permission_label },
+            data: { android: true, label: state.background_permission_label },
             hint: state.background_permission_flow === 2 || preview
               ? text(
                   'Escolhe «Permitir sempre» e volta à Margot.',

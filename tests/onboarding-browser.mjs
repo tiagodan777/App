@@ -198,8 +198,9 @@ const waitTitle = async (page, text) => {
   await choose(page, 'allow');
   await waitTitle(page, 'Localização ativa.');
   await choose(page, 'next');
-  await waitTitle(page, 'Um toque em «Permitir sempre».');
-  check(await page.locator('.page .opt.pick').innerText() === 'Permitir sempre', 'página Android destaca «Permitir sempre»');
+  await waitTitle(page, 'Mesmo com o telemóvel no bolso.');
+  check(await page.locator('.pocketscene .mock.android .pick').innerText() === 'Permitir sempre', 'alerta Android destaca «Permitir sempre»');
+  await shot(page, 'android-always');
   await choose(page, 'always');
   await waitTitle(page, '«Permitir sempre» está ativo.');
   await choose(page, 'next');
@@ -228,8 +229,8 @@ for (const accept of [true, false]) {
   await waitTitle(page, 'Localização ativa.');
   equal(await page.evaluate(() => window.prefs.localizacao), true, 'localização ligada nas preferências');
   await choose(page, 'next');
-  await waitTitle(page, 'Um toque em «Permitir sempre».');
-  equal(await page.locator('.page .opt.pick').innerText(), 'Permitir o tempo todo', 'usa o rótulo do Android');
+  await waitTitle(page, 'Mesmo com o telemóvel no bolso.');
+  equal(await page.locator('.pocketscene .mock.android .pick').innerText(), 'Permitir o tempo todo', 'usa o rótulo do Android');
   await choose(page, 'always');
   if (accept) {
     await waitTitle(page, '«Permitir sempre» está ativo.');
