@@ -105,7 +105,10 @@
     }
 
     function needsBatteryNotice() {
-        return !ios &&
+        // Desligado: a opção «Sem restrições» está escondida nas definições do Android e ninguém a encontrava.
+        // A Margot já corre como serviço em primeiro plano com «Permitir sempre», o que chega na maioria dos telemóveis.
+        return false &&
+            !ios &&
             lastState?.battery_optimization_exempt === false &&
             granted(lastState) &&
             !needsBackgroundNotice() &&
