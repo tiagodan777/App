@@ -1077,6 +1077,8 @@
 
     async function result(ok, a, b, step) {
       await visible();
+      // Uma pausa curta ao voltar do pedido, para a pessoa perceber o que aconteceu antes do resultado.
+      await wait(900);
       if (ok) haptic('heySent', preview);
       screen('paper', a, b, { scene: ok ? 'ok' : 'off', step, label: labels[step] });
       await next();
