@@ -55,6 +55,7 @@
 
     function closePopup() {
         if (!popup) return;
+        if (window.MargotNoticePacing) window.MargotNoticePacing.closed('home');
         popup.remove();
         popup = null;
         document.documentElement.classList.remove('margot-casa-popup-aberto');
@@ -148,6 +149,7 @@
         });
         document.documentElement.classList.add('margot-casa-popup-aberto');
         document.body.appendChild(popup);
+        if (window.MargotNoticePacing) window.MargotNoticePacing.shown('home');
         window.setTimeout(function () {
             var dialog = root.querySelector('.cartao');
             if (dialog) dialog.focus({ preventScroll: true });
@@ -167,7 +169,11 @@
             return;
         }
         // Espera que outros avisos de arranque fechem, sem nunca se sobrepor a um diálogo aberto.
+        // Sem notificação, também espera a sua vez entre os avisos (até 3 minutos).
+        var fromNotification = false;
+        try { fromNotification = new URL(window.location.href).searchParams.get('casa') === 'sugestao'; } catch (_) {}
         var tries = 0;
+        var pacedTries = 0;
         (function wait() {
             if (popup) return;
             var busy = document.hidden || document.querySelector('dialog[open]') ||
@@ -177,7 +183,13 @@
                 window.setTimeout(wait, 750);
                 return;
             }
-            if (!busy) showPopup();
+            if (busy) return;
+            var paced = !fromNotification && window.MargotNoticePacing && !window.MargotNoticePacing.ready('home');
+            if (paced && pacedTries++ < 240) {
+                window.setTimeout(wait, 750);
+                return;
+            }
+            if (!paced) showPopup();
         })();
     }
 

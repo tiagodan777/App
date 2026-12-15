@@ -332,3 +332,60 @@
         }
     }
 }
+/* Cartão-bilhete (o mesmo do aviso na descoberta). */
+.invite-ticket {
+    margin-top: 6px;
+    transform: rotate(-2deg);
+    animation: invite-ticket-in .9s cubic-bezier(.2, 1.25, .3, 1) both;
+}
+
+.invite-hello-badge {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: #fff;
+    color: var(--invite-red);
+    font-size: 14px;
+    font-weight: 900;
+}
+
+.invite-page .invite-qr-help {
+    margin: 18px 0 0;
+}
+
+.invite-targets {
+    margin: 22px 0 6px;
+}
+
+.invite-targets .mic-target {
+    color: var(--text, #17171b);
+}
+
+@keyframes invite-ticket-in {
+    from {
+        opacity: 0;
+        transform: translateY(40px) rotate(-8deg) scale(.85);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .invite-ticket {
+        animation: none;
+    }
+}
+
+.invite-page .invite-ticket {
+    box-shadow: 0 20px 34px -20px rgba(120, 0, 30, .6), inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+
+.invite-page .invite-ticket .mic-qr {
+    width: 100px;
+    height: 100px;
+}
+
+.invite-page .invite-ticket .mic-code-value {
+    font-size: 15px;
+}

@@ -205,6 +205,405 @@
     .tip button{position:absolute;right:10px;top:10px;width:32px;height:32px;border:0;border-radius:50%;background:#eee9e9;}
   `;
 
+  // Ecrãs de permissões: cenas animadas, texto grande e um esboço do alerta do sistema com a opção certa.
+  const sceneCss = `
+    .paper{background:#fdfaf6;}
+    .paper .background{display:none;}
+    .paper::before{content:'';position:absolute;z-index:-1;left:-25%;right:-25%;top:-28%;height:78%;background:radial-gradient(closest-side,#ffd6de,#ffd6de00);pointer-events:none;animation:glow 9s ease-in-out infinite alternate;}
+    @keyframes glow{from{transform:translate3d(-5%,0,0) scale(1);}to{transform:translate3d(5%,4%,0) scale(1.1);}}
+    .paper .instruction{order:2;flex:none;text-align:left;padding:4px 28px 0;background:none;}
+    .paper .content{order:1;flex:1 0 auto;min-height:0;padding:max(42px,calc(env(safe-area-inset-top) + 32px)) 12px 4px;}
+    .paper .actions{order:3;padding:18px 28px max(22px,env(safe-area-inset-bottom));}
+    .paper .label{color:var(--red);font-size:12px;font-weight:800;letter-spacing:.13em;margin:0 0 10px;}
+    .paper h1{font-size:clamp(30px,8.4vw,40px);font-weight:850;line-height:1.03;letter-spacing:-.05em;max-width:15ch;margin:0 0 10px;color:#17131a;}
+    .paper .instruction p{font-size:clamp(16.5px,4.5vw,18.5px);line-height:1.4;max-width:34ch;margin:0;color:#5b5059;}
+    .paper .action{min-height:58px;font-size:18px;font-weight:750;box-shadow:0 14px 30px -12px #e12346b3;transition:transform .18s cubic-bezier(.2,.9,.3,1.4);}
+    .paper .action:active{transform:scale(.96);}
+    .paper .secondary{box-shadow:none;min-height:44px;font-size:16px;font-weight:600;color:#85757d;}
+    .hint{display:flex;gap:10px;align-items:flex-start;margin:14px 0 0;padding:11px 14px;border-radius:16px;background:#fff;box-shadow:0 10px 26px -18px #2a141f66,inset 0 0 0 1px #e123461a;font-size:15px;line-height:1.35;color:#3d3239;max-width:34ch;}
+    .hint::before{content:'';flex:none;width:10px;height:10px;margin-top:5px;border-radius:50%;background:var(--red);box-shadow:0 0 0 5px #e1234622;animation:beat 1.6s ease-in-out infinite;}
+    @keyframes beat{50%{box-shadow:0 0 0 9px #e1234608;}}
+    .progress{position:absolute;z-index:4;top:max(16px,calc(env(safe-area-inset-top) + 10px));left:28px;right:28px;display:flex;gap:6px;pointer-events:none;}
+    .progress i{position:relative;flex:1;height:4px;border-radius:99px;background:#e123461f;overflow:hidden;}
+    .progress i.done::after,.progress i.now::after{content:'';position:absolute;inset:0;border-radius:inherit;background:var(--red);}
+    .progress i.now::after{animation:fill .9s cubic-bezier(.2,.8,.2,1) .15s both;}
+    @keyframes fill{from{transform:translateX(-101%);}}
+    .scene{position:relative;width:min(92vw,380px);height:clamp(220px,40vh,350px);--d:min(70vw,29vh,270px);}
+    .scene.tall{--d:min(76vw,36vh,310px);}
+    .zoom{position:absolute;left:50%;top:0;width:var(--d);height:var(--d);margin-left:calc(var(--d) / -2);animation:zoomout 1.4s cubic-bezier(.16,1,.3,1) both;}
+    .tall .zoom{top:50%;margin-top:calc(var(--d) / -2);}
+    @keyframes zoomout{from{transform:scale(2.3);opacity:0;}30%{opacity:1;}}
+    .ring{position:absolute;inset:0;border-radius:50%;border:2px solid #e1234666;animation:ring 3.6s cubic-bezier(.2,.6,.3,1) infinite;}
+    .ring:nth-child(2){animation-delay:1.2s;}
+    .ring:nth-child(3){animation-delay:2.4s;}
+    @keyframes ring{from{transform:scale(.24);opacity:.95;}to{transform:scale(1.06);opacity:0;}}
+    .orbit{position:absolute;inset:5%;border-radius:50%;border:1.5px dashed #e1234659;animation:spin 50s linear infinite;}
+    @keyframes spin{to{transform:rotate(360deg);}}
+    .distance{position:absolute;left:50%;top:0;transform:translate(-50%,-30%);padding:5px 11px;border-radius:99px;background:#fff;color:var(--red);font-size:12px;font-weight:800;white-space:nowrap;box-shadow:0 8px 20px -8px #e1234677;animation:pop .6s cubic-bezier(.3,1.6,.4,1) 1.1s both;}
+    .me{position:absolute;left:50%;top:50%;width:31%;height:31%;margin:-15.5% 0 0 -15.5%;border-radius:50%;object-fit:cover;border:4px solid #fff;box-shadow:0 0 0 3px var(--red),0 18px 34px -10px #e1234699;background:#f1e8ea;}
+    .face{position:absolute;width:20%;height:20%;margin:-10% 0 0 -10%;border-radius:50%;border:3px solid #fff;background-color:#eadfe2;background-repeat:no-repeat;box-shadow:0 10px 24px -8px #2a141f66;animation:pop .75s cubic-bezier(.3,1.6,.4,1) both,bob 4.2s ease-in-out infinite;}
+    .face.f1{left:18%;top:30%;animation-delay:.5s,1.2s;}
+    .face.f2{left:83%;top:24%;animation-delay:.7s,2s;}
+    .face.f3{left:80%;top:76%;animation-delay:.9s,.4s;}
+    .face.f4{left:24%;top:80%;animation-delay:1.1s,2.8s;}
+    @keyframes pop{from{transform:scale(0);}}
+    @keyframes bob{50%{translate:0 -7px;}}
+    .bubble{position:absolute;padding:7px 13px;border-radius:16px 16px 16px 4px;background:var(--red);color:#fff;font-size:14px;font-weight:800;white-space:nowrap;box-shadow:0 12px 24px -10px #e12346cc;transform-origin:0 100%;animation:bubble 5s cubic-bezier(.3,1.5,.4,1) 1.6s infinite both;}
+    .zoom .bubble{left:28%;top:12%;}
+    @keyframes bubble{0%{transform:scale(0);opacity:0;}8%,70%{transform:scale(1);opacity:1;}80%,100%{transform:scale(.6);opacity:0;}}
+    .caption{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:13px;color:#8a7a82;}
+    .mock{position:absolute;z-index:3;left:50%;bottom:0;width:min(78vw,286px);font-family:-apple-system,BlinkMacSystemFont,Roboto,'Segoe UI',sans-serif;transform:translateX(-50%);animation:rise .85s cubic-bezier(.2,1.25,.35,1) .95s both;}
+    @keyframes rise{from{opacity:0;transform:translate(-50%,46px) scale(.9);}}
+    .mock.ios{border-radius:15px;background:#f3f2f7f5;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 28px 54px -20px #24101c80,0 0 0 1px #0000000a;text-align:center;overflow:hidden;}
+    .mock.ios b{display:block;padding:12px 16px 10px;font-size:13px;line-height:1.28;font-weight:650;color:#1c1c1e;}
+    .mock.ios span{position:relative;display:block;padding:9px 12px;border-top:1px solid #3c3c4326;font-size:14.5px;line-height:1.25;color:#0a7aff;}
+    .mock.ios.row{display:grid;grid-template-columns:1fr 1fr;}
+    .mock.ios.row b{grid-column:1/-1;}
+    .mock.ios.row span+span{border-left:1px solid #3c3c4326;}
+    .mock.android{border-radius:24px;background:#f7f2f8;box-shadow:0 28px 54px -20px #24101c80,0 0 0 1px #0000000a;padding:13px 12px 10px;text-align:center;}
+    .mock.android b{display:block;margin:0 6px 9px;font-size:13px;line-height:1.28;font-weight:600;color:#1d1b20;}
+    .mock.android span{position:relative;display:block;margin-top:5px;padding:7px 10px;border-radius:99px;background:#ebe1f0;font-size:13.5px;font-weight:600;color:#4a3f5c;}
+    .mock .pick{color:var(--red) !important;font-weight:750 !important;background:#fff !important;box-shadow:inset 0 0 0 2px var(--red);animation:pick 1.8s ease-in-out 2s infinite;}
+    @keyframes pick{50%{box-shadow:inset 0 0 0 2px var(--red),0 0 0 7px #e1234626;}}
+    .opt.pick::after{content:'';position:absolute;right:12px;top:50%;width:26px;height:26px;margin-top:-13px;border-radius:50%;background:#e1234638;border:2px solid #fff;box-shadow:0 6px 14px -4px #2a141f66;animation:tap 1.8s ease-in-out 1.9s infinite both;}
+    @keyframes tap{0%{transform:scale(1.4);opacity:0;}20%{transform:scale(1);opacity:1;}40%{transform:scale(.72);}55%,100%{transform:scale(1);opacity:1;}}
+    .precision{display:flex;gap:14px;justify-content:center;margin:0 0 6px;}
+    .precision i{display:grid;justify-items:center;gap:5px;font-style:normal;font-size:12px;font-weight:600;color:#49454f;}
+    .precision i::before{content:'';width:44px;height:44px;border-radius:50%;background:radial-gradient(circle,#6750a4 0 4px,#6750a438 5px 12px,#e6dcee 13px);}
+    .precision i+i::before{background:radial-gradient(circle,#6750a42e 0 18px,#e6dcee 19px);}
+    .precision i.chosen{color:var(--red);}
+    .precision i.chosen::before{box-shadow:0 0 0 3px var(--red);animation:pick 1.8s ease-in-out 2s infinite;}
+    .pocketscene .phone2{position:absolute;z-index:1;left:50%;top:3%;width:24%;height:50%;margin-left:-12%;padding:5px;border-radius:20px;background:#1d1a21;box-shadow:0 18px 30px -16px #1d1a21aa;animation:slide 6s cubic-bezier(.65,0,.3,1) infinite;}
+    .phone2 img{display:block;width:100%;height:100%;border-radius:15px;object-fit:cover;}
+    @keyframes slide{0%,14%{transform:translateY(-4%) rotate(-7deg);}34%,82%{transform:translateY(36%) rotate(0);}100%{transform:translateY(-4%) rotate(-7deg);}}
+    .jeans{position:absolute;z-index:2;left:50%;top:34%;width:86%;height:42%;margin-left:-43%;border-radius:22px 22px 34px 34px;background:linear-gradient(165deg,#6f8fb8,#47689b 55%,#3a5886);box-shadow:inset 0 3px 0 #ffffff2e,0 26px 36px -26px #1b2c46aa;overflow:hidden;}
+    .jeans::before{content:'';position:absolute;left:22%;right:22%;top:-2px;bottom:16%;border:2px dashed #f2d29acc;border-top:0;border-radius:0 0 48% 48%/0 0 42% 42%;background:#2f4c7a33;}
+    .jeans::after{content:'';position:absolute;left:4%;right:4%;top:9%;border-top:2px dashed #f2d29a80;}
+    .wave{position:absolute;z-index:3;left:50%;top:32%;width:60%;aspect-ratio:1;margin:-30% 0 0 -30%;border-radius:50%;border:2.5px solid #e12346;opacity:0;animation:wave 6s ease-out infinite;}
+    .wave+.wave{animation-delay:.6s;}
+    @keyframes wave{0%,36%{transform:scale(.2);opacity:0;}40%{opacity:.85;}62%,100%{transform:scale(1.25);opacity:0;}}
+    .pocketscene .bubble{z-index:4;left:60%;top:4%;animation:bubble2 6s cubic-bezier(.3,1.5,.4,1) infinite both;}
+    @keyframes bubble2{0%,44%{transform:scale(0);opacity:0;}50%,78%{transform:scale(1);opacity:1;}86%,100%{transform:scale(.6);opacity:0;}}
+    .page{position:absolute;left:50%;top:50%;width:min(86vw,326px);padding:14px 14px 10px;border-radius:26px;background:#fff;box-shadow:0 30px 60px -26px #2a141f66,0 0 0 1px #0000000a;font-family:Roboto,'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif;text-align:left;transform:translate(-50%,-50%);animation:pagein .9s cubic-bezier(.2,1.15,.3,1) .2s both;}
+    @keyframes pagein{from{opacity:0;transform:translate(-50%,-34%) scale(.88);}}
+    .page .top{display:flex;gap:10px;align-items:center;margin:0 4px 12px;font-size:15.5px;font-weight:600;color:#1d1b20;}
+    .page .top::before{content:'←';font-size:18px;color:#49454f;}
+    .appline{display:flex;gap:10px;align-items:center;margin:0 4px 8px;font-size:14px;font-weight:600;color:#1d1b20;}
+    .appicon{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;background:var(--red);color:#fff;font:800 15px/1 -apple-system,BlinkMacSystemFont,sans-serif;}
+    .page small{display:block;margin:8px 6px 2px;font-size:11px;font-weight:600;letter-spacing:.05em;color:#6750a4;}
+    .opt{position:relative;display:flex;gap:12px;align-items:center;padding:9px 44px 9px 8px;border-radius:14px;font-size:14px;line-height:1.25;color:#1d1b20;}
+    .opt i{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid #79747e;}
+    .opt.pick{animation:rowpick 5s ease-in-out 1s infinite both;}
+    .opt.pick i{animation:radio 5s ease-in-out 1s infinite both;}
+    .opt.pick::after{animation:tap2 5s ease-in-out 1s infinite both;}
+    @keyframes radio{0%,30%{border-color:#79747e;box-shadow:none;}36%,100%{border-color:var(--red);box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 9px var(--red);}}
+    @keyframes rowpick{0%,30%{background:#fff0;}36%,100%{background:#ffe6eb;color:var(--red);font-weight:700;}}
+    @keyframes tap2{0%,8%{transform:scale(1.4);opacity:0;}18%{transform:scale(1);opacity:1;}30%{transform:scale(.7);}38%,80%{transform:scale(1);opacity:1;}92%,100%{opacity:0;}}
+    .switch{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:6px;padding:11px 8px 3px;border-top:1px solid #0000000f;font-size:14px;color:#1d1b20;}
+    .switch b{position:relative;flex:none;width:42px;height:25px;border-radius:99px;background:var(--red);box-shadow:0 0 0 0 #e1234633;animation:pick 1.8s ease-in-out 2.4s infinite;}
+    .switch b::after{content:'';position:absolute;right:3px;top:3px;width:19px;height:19px;border-radius:50%;background:#fff;}
+    .lock{position:absolute;left:50%;top:0;width:min(66vw,240px);height:84%;padding:13% 7% 0;margin-left:max(-33vw,-120px);border-radius:32px;background:linear-gradient(170deg,#2c1d34,#5a2140 58%,#e12346);box-shadow:0 30px 50px -26px #2a141fbb;overflow:hidden;animation:pop .8s cubic-bezier(.2,1.3,.3,1) both;}
+    .time{color:#fff;font:300 44px/1 -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:-.03em;text-align:center;margin-bottom:12px;}
+    .note{display:grid;grid-template-columns:28px 1fr;gap:1px 9px;align-items:center;margin-top:8px;padding:9px 10px;border-radius:17px;background:#ffffffe0;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);text-align:left;animation:note .7s cubic-bezier(.2,1.3,.3,1) .7s both;}
+    .note+.note{animation-delay:1.5s;}
+    .note .appicon{grid-row:span 2;width:28px;height:28px;font-size:14px;}
+    .note b{font-size:12px;color:#3a3138;}
+    .note span{font-size:13px;line-height:1.25;color:#1d1a20;}
+    @keyframes note{from{opacity:0;transform:translateY(-26px) scale(.9);}}
+    .burst{position:absolute;left:50%;top:50%;width:min(46vw,190px);aspect-ratio:1;transform:translate(-50%,-50%);}
+    .burst svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;}
+    .disc{fill:var(--red);transform-origin:60px 60px;animation:disc .7s cubic-bezier(.3,1.6,.4,1) both;}
+    .off .disc{fill:#b9adb3;}
+    .tick{fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:90;stroke-dashoffset:90;animation:tick .55s ease-out .45s forwards;}
+    .slash{fill:none;stroke:#fff;stroke-width:7;stroke-linecap:round;}
+    .off svg{animation:wobble 2.8s ease-in-out .8s infinite;}
+    @keyframes disc{from{transform:scale(0);}}
+    @keyframes tick{to{stroke-dashoffset:0;}}
+    @keyframes wobble{0%,100%{transform:rotate(0);}8%{transform:rotate(-7deg);}16%{transform:rotate(6deg);}24%{transform:rotate(0);}}
+    .spark{position:absolute;left:50%;top:50%;width:11px;height:11px;margin:-5.5px;border-radius:50%;background:var(--red);opacity:0;animation:spark 1s cubic-bezier(.1,.8,.3,1) .4s both;}
+    .spark:nth-child(3n){background:#ffb3c1;width:8px;height:8px;}
+    .spark:nth-child(4n){background:#7955ff;}
+    @keyframes spark{from{transform:rotate(var(--a)) translateY(0) scale(1);opacity:1;}to{transform:rotate(var(--a)) translateY(calc(var(--r) * -1)) scale(.3);opacity:0;}}
+    .steps{list-style:none;margin:0;padding:0;display:grid;gap:9px;width:min(86vw,330px);}
+    .steps li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;background:#fff;box-shadow:0 12px 24px -18px #2a141f66,0 0 0 1px #00000008;font-size:16px;font-weight:650;color:#241d23;animation:stepin .6s cubic-bezier(.2,1.25,.3,1) both,glowstep 4.8s ease-in-out infinite;}
+    .steps li::after{content:'›';margin-left:auto;font-size:24px;line-height:1;color:#b6a8af;}
+    .steps li b{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:#ffe4e9;color:var(--red);font-size:14px;}
+    .steps li:last-child{background:var(--red);color:#fff;}
+    .steps li:last-child b{background:#ffffff33;color:#fff;}
+    .steps li:last-child::after{content:'✓';font-size:18px;color:#fff;}
+    .steps li:nth-child(1){animation-delay:.1s,.6s;}
+    .steps li:nth-child(2){animation-delay:.22s,1.8s;}
+    .steps li:nth-child(3){animation-delay:.34s,3s;}
+    .steps li:nth-child(4){animation-delay:.46s,4.2s;}
+    @keyframes stepin{from{opacity:0;transform:translateX(-30px) scale(.94);}}
+    @keyframes glowstep{0%,18%,100%{translate:0 0;}6%{translate:6px 0;}}
+    .steps-scene{display:grid;place-items:center;height:auto;min-height:220px;}
+    @media (prefers-reduced-motion:reduce){
+      .opt.pick{background:#ffe6eb;color:var(--red);font-weight:700;}
+      .opt.pick i{border-color:var(--red);box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 9px var(--red);}
+      .tick{stroke-dashoffset:0;}
+      .pocketscene .phone2{transform:translateY(20%);}
+      .bubble,.pocketscene .bubble{opacity:1;}
+    }
+    @media (max-height:700px){
+      .paper h1{font-size:30px;margin-bottom:8px;}
+      .paper .instruction p{font-size:16px;}
+      .hint{margin-top:10px;font-size:14px;padding:9px 12px;}
+      .paper .actions{padding-top:12px;}
+      .paper .action{min-height:52px;}
+      .scene{height:clamp(200px,38vh,280px);--d:min(62vw,27vh,220px);}
+      .mock{width:min(76vw,270px);}
+      .mock.ios span{padding:8px 10px;font-size:13.5px;}
+      .mock.android span{padding:7px 9px;}
+      .precision i::before{width:36px;height:36px;}
+    }
+  `;
+
+  const sceneText = {
+    iosLocation: () => [
+      text('Permitir que “Margot” use a sua localização?', 'Allow “Margot” to use your location?'),
+      [text('Permitir uma vez', 'Allow Once'), false],
+      [text('Permitir durante a utilização da app', 'Allow While Using App'), true],
+      [text('Não permitir', 'Don’t Allow'), false]
+    ],
+    androidLocation: () => [
+      text('Permitir que a Margot aceda à localização deste dispositivo?', 'Allow Margot to access this device’s location?'),
+      [text('Durante a utilização da app', 'While using the app'), true],
+      [text('Apenas desta vez', 'Only this time'), false],
+      [text('Não permitir', 'Don’t allow'), false]
+    ],
+    iosAlways: () => [
+      text(
+        'Permitir que “Margot” também use a sua localização quando não estiver a utilizar a app?',
+        'Allow “Margot” to also use your location even when you are not using the app?'
+      ),
+      [text('Manter apenas durante a utilização', 'Keep Only While Using'), false],
+      [text('Mudar para Permitir sempre', 'Change to Always Allow'), true]
+    ],
+    iosNotifications: () => [
+      text('“Margot” gostaria de enviar notificações', '“Margot” Would Like to Send You Notifications'),
+      [text('Não permitir', 'Don’t Allow'), false],
+      [text('Permitir', 'Allow'), true]
+    ],
+    androidNotifications: () => [
+      text('Permitir que a Margot lhe envie notificações?', 'Allow Margot to send you notifications?'),
+      [text('Permitir', 'Allow'), true],
+      [text('Não permitir', 'Don’t allow'), false]
+    ]
+  };
+
+  function paintFace(node, name) {
+    const profile = profiles[name];
+    if (!profile) return;
+
+    node.style.backgroundImage = 'url("' + new URL(profile.file, base).href + '")';
+    node.style.backgroundSize = profile.size;
+    node.style.backgroundPosition = profile.position;
+  }
+
+  function mockAlert(kind, ios, row = false) {
+    const [question, ...options] = sceneText[kind]();
+    const mock = document.createElement('div');
+
+    mock.className = 'mock ' + (ios ? 'ios' : 'android') + (row ? ' row' : '');
+    mock.setAttribute('aria-hidden', 'true');
+
+    const title = document.createElement('b');
+    title.textContent = question;
+    mock.append(title);
+
+    if (kind === 'androidLocation') {
+      const precision = document.createElement('div');
+      precision.className = 'precision';
+      precision.innerHTML = '<i class="chosen"></i><i></i>';
+      precision.children[0].textContent = text('Exata', 'Precise');
+      precision.children[1].textContent = text('Aproximada', 'Approximate');
+      mock.append(precision);
+    }
+
+    options.forEach(([label, chosen]) => {
+      const option = document.createElement('span');
+      option.textContent = label;
+      if (chosen) option.className = 'pick';
+      mock.append(option);
+    });
+
+    return mock;
+  }
+
+  function radar({ faces = true, bubble = false } = {}) {
+    const zoom = document.createElement('div');
+    zoom.className = 'zoom';
+    zoom.innerHTML =
+      '<span class="ring"></span><span class="ring"></span><span class="ring"></span>' +
+      '<span class="orbit"></span><span class="distance"></span>' +
+      (faces ? '<span class="face f1"></span><span class="face f2"></span><span class="face f3"></span><span class="face f4"></span>' : '') +
+      '<img class="me" alt="">' +
+      (bubble ? '<span class="bubble"></span>' : '');
+
+    zoom.querySelector('.distance').textContent = text('100 m', '100 m');
+    ownPhoto(zoom.querySelector('.me'));
+
+    ['Sofia', 'Lara', 'Alex', 'Miguel'].forEach((name, index) => {
+      const node = zoom.querySelector('.f' + (index + 1));
+      if (node) paintFace(node, name);
+    });
+
+    const hello = zoom.querySelector('.bubble');
+    if (hello) hello.textContent = 'Hey 👋';
+
+    return zoom;
+  }
+
+  function burst(ok) {
+    const wrap = document.createElement('div');
+    wrap.className = 'burst ' + (ok ? 'ok' : 'off');
+
+    wrap.innerHTML = ok
+      ? '<svg viewBox="0 0 120 120"><circle class="disc" cx="60" cy="60" r="56"/><path class="tick" d="M36 62l16 16 32-34"/></svg>'
+      : '<svg viewBox="0 0 120 120"><circle class="disc" cx="60" cy="60" r="56"/>' +
+        '<path d="M60 30c-13 0-23 10-23 23 0 17 23 39 23 39s23-22 23-39c0-13-10-23-23-23z" fill="#fff"/>' +
+        '<circle cx="60" cy="53" r="8" fill="#b9adb3"/><path class="slash" d="M34 34l52 52"/>' +
+        '<path d="M34 34l52 52" stroke="#b9adb3" stroke-width="2.5" stroke-linecap="round" transform="translate(4 -4)"/></svg>';
+
+    if (ok) {
+      for (let index = 0; index < 14; index++) {
+        const spark = document.createElement('i');
+        spark.className = 'spark';
+        spark.style.setProperty('--a', (index * 360 / 14) + 'deg');
+        spark.style.setProperty('--r', (90 + (index % 3) * 22) + 'px');
+        spark.style.animationDelay = (0.38 + (index % 4) * 0.04) + 's';
+        wrap.append(spark);
+      }
+    }
+
+    return wrap;
+  }
+
+  function buildScene(name, { ios, data = {} } = {}) {
+    const scene = document.createElement('div');
+    scene.className = 'scene';
+    scene.setAttribute('aria-hidden', 'true');
+
+    switch (name) {
+      case 'welcome':
+      case 'finish':
+        scene.classList.add('tall');
+        scene.append(radar({ bubble: true }));
+        break;
+
+      case 'location':
+        scene.append(radar(), mockAlert(ios ? 'iosLocation' : 'androidLocation', ios));
+        break;
+
+      case 'always': {
+        scene.classList.add('pocketscene');
+        scene.innerHTML =
+          '<div class="phone2"><img alt=""></div><div class="jeans"></div>' +
+          '<span class="wave"></span><span class="wave"></span><span class="bubble"></span>';
+        ownPhoto(scene.querySelector('img'));
+        scene.querySelector('.bubble').textContent = 'Hey 👋';
+        scene.append(mockAlert('iosAlways', true, true));
+        break;
+      }
+
+      case 'android-always': {
+        const page = document.createElement('div');
+        page.className = 'page';
+        page.innerHTML =
+          '<div class="top"></div><div class="appline"><span class="appicon">M</span><span>Margot</span></div>' +
+          '<small></small><div class="opt pick"><i></i><span></span></div>' +
+          '<div class="opt"><i></i><span></span></div><div class="opt"><i></i><span></span></div>' +
+          '<div class="opt"><i></i><span></span></div><div class="switch"><span></span><b></b></div>';
+
+        page.querySelector('.top').textContent = text('Autorização de localização', 'Location permission');
+        page.querySelector('small').textContent = text('ACESSO À LOCALIZAÇÃO PARA ESTA APP', 'LOCATION ACCESS FOR THIS APP');
+
+        const labels = [
+          data.label || text('Permitir sempre', 'Allow all the time'),
+          text('Permitir apenas durante a utilização da app', 'Allow only while using the app'),
+          text('Perguntar sempre', 'Ask every time'),
+          text('Não permitir', 'Don’t allow')
+        ];
+
+        page.querySelectorAll('.opt span').forEach((node, index) => {
+          node.textContent = labels[index];
+        });
+
+        page.querySelector('.switch span').textContent = text('Usar localização exata', 'Use precise location');
+        scene.append(page);
+        break;
+      }
+
+      case 'notifications': {
+        const lock = document.createElement('div');
+        lock.className = 'lock';
+        lock.innerHTML =
+          '<div class="time">21:47</div>' +
+          '<div class="note"><span class="appicon">M</span><b>Margot</b><span></span></div>' +
+          '<div class="note"><span class="appicon">M</span><b>Margot</b><span></span></div>';
+
+        const notes = lock.querySelectorAll('.note > span:last-child');
+        notes[0].textContent = text('A Sofia enviou-te um Hey 👋', 'Sofia sent you a Hey 👋');
+        notes[1].textContent = text('Miguel: Estás no café da esquina?', 'Miguel: Are you at the corner café?');
+
+        scene.append(lock, mockAlert(ios ? 'iosNotifications' : 'androidNotifications', ios, ios));
+        break;
+      }
+
+      case 'steps': {
+        scene.classList.add('steps-scene');
+        const list = document.createElement('ol');
+        list.className = 'steps';
+
+        (data.steps || []).forEach((label, index) => {
+          const item = document.createElement('li');
+          const number = document.createElement('b');
+          number.textContent = String(index + 1);
+          item.append(number, document.createTextNode(label));
+          list.append(item);
+        });
+
+        scene.append(list);
+        break;
+      }
+
+      case 'ok':
+        scene.append(burst(true));
+        break;
+
+      case 'off':
+        scene.append(burst(false));
+        break;
+
+      default: {
+        scene.classList.add('tall');
+        scene.append(radar({ faces: false }));
+        const caption = document.createElement('span');
+        caption.className = 'caption';
+        caption.textContent = text('A tua localização exata não é mostrada.', 'Your exact location is not shown.');
+        scene.append(caption);
+      }
+    }
+
+    return scene;
+  }
+
+  function progressBar(step) {
+    const bar = document.createElement('div');
+    bar.className = 'progress';
+    bar.setAttribute('aria-hidden', 'true');
+
+    for (let index = 1; index <= 3; index++) {
+      const segment = document.createElement('i');
+      if (index < step) segment.className = 'done';
+      if (index === step) segment.className = 'now';
+      bar.append(segment);
+    }
+
+    return bar;
+  }
+
   function haptic(type, preview) {
     if (preview || document.hidden) return;
 
@@ -229,7 +628,9 @@
 
   function inviteLater(id) {
     clearInterval(inviteTimer);
-    if (read(id, 'invite')) return;
+
+    // A dica antiga deu lugar ao cartão de convite (invite-prompt.js), que espera a sua vez.
+    if (window.MargotInvitePrompt || read(id, 'invite')) return;
 
     let seconds = 0;
 
@@ -298,7 +699,8 @@
     state,
     force = false,
     preview = false,
-    platform
+    platform,
+    tutorial = true
   } = {}) {
     const id = member();
     if (!id || !home()) return false;
@@ -401,7 +803,7 @@
     const root = container.attachShadow({ mode: 'open' });
 
     root.innerHTML =
-      '<style>' + css + '</style>' +
+      '<style>' + css + sceneCss + '</style>' +
       '<div class="view">' +
       '<canvas class="background" aria-hidden="true"></canvas>' +
       '<header class="instruction">' +
@@ -424,20 +826,23 @@
     let watcher;
     let scene = null;
     let complete = false;
+    let opened = false;
     let menuDismissible = false;
 
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const animations = new Set();
 
-    function animate(node, frames, duration = 360, delay = 0) {
+    function animate(node, frames, duration = 360, delay = 0, easing = 'cubic-bezier(.22,.8,.25,1)') {
       if (motion.matches || !node?.animate || signal.aborted) return;
 
-      node.getAnimations?.().forEach((animation) => animation.cancel());
+      node.getAnimations?.({ subtree: false }).forEach((animation) => {
+        if (animations.has(animation)) animation.cancel();
+      });
 
       const animation = node.animate(frames, {
         duration,
         delay,
-        easing: 'cubic-bezier(.22,.8,.25,1)',
+        easing,
         fill: 'backwards'
       });
 
@@ -481,33 +886,56 @@
       frame = requestAnimationFrame(mirror);
     }
 
-    function heading(a, b) {
+    function heading(a, b, hint = '') {
       title.textContent = a;
       description.textContent = b;
+
+      root.querySelector('.instruction .hint')?.remove();
+
+      if (hint) {
+        const note = document.createElement('div');
+        note.className = 'hint';
+        note.textContent = hint;
+        description.after(note);
+
+        animate(
+          note,
+          [
+            { opacity: 0, transform: 'translateY(14px) scale(.96)' },
+            { opacity: 1, transform: 'none' }
+          ],
+          520,
+          260,
+          'cubic-bezier(.2,1.25,.35,1)'
+        );
+      }
 
       animate(
         title,
         [
-          { opacity: 0, transform: 'translateY(16px)' },
-          { opacity: 1, transform: 'translateY(0)' }
+          { opacity: 0, transform: 'translateY(26px) scale(.97)', filter: 'blur(4px)' },
+          { opacity: 1, transform: 'none', filter: 'blur(0)' }
         ],
-        420
+        560,
+        60,
+        'cubic-bezier(.16,1,.3,1)'
       );
 
       animate(
         description,
         [
-          { opacity: 0, transform: 'translateY(12px)' },
+          { opacity: 0, transform: 'translateY(16px)' },
           { opacity: 1, transform: 'translateY(0)' }
         ],
-        420,
-        65
+        520,
+        150,
+        'cubic-bezier(.16,1,.3,1)'
       );
 
       title.focus({ preventScroll: true });
     }
 
-    function screen(mode, a, b) {
+    function screen(mode, a, b, options = {}) {
       valid();
 
       scene?.stop();
@@ -515,21 +943,56 @@
 
       menuDismissible = false;
       root.querySelector('.send-notice')?.remove();
+      root.querySelector('.progress')?.remove();
 
       view.className = 'view ' + mode;
       content.replaceChildren();
       actions.replaceChildren();
       nav.replaceChildren();
       nav.hidden = true;
+      view.scrollTop = 0;
+
+      const topic = options.label || text('Começa por um olá', 'Start with a hello');
 
       root.querySelector('.label').textContent = preview
         ? text(
             'Pré-visualização • sem pedidos reais • ',
             'Preview • no real requests • '
-          ) + (ios ? 'iPhone' : 'Android')
-        : text('Começa por um olá', 'Start with a hello');
+          ) + (ios ? 'iPhone' : 'Android') + ' • ' + topic
+        : topic;
 
-      heading(a, b);
+      heading(a, b, options.hint || '');
+
+      if (mode === 'paper') {
+        if (options.step !== undefined) view.append(progressBar(options.step));
+
+        content.append(buildScene(options.scene || 'me', { ios, data: options.data }));
+
+        // Cada ecrã entra com zoom, para dar ritmo à sequência.
+        animate(
+          content,
+          [
+            { opacity: 0, transform: 'scale(.82)' },
+            { opacity: 1, transform: 'none' }
+          ],
+          760,
+          0,
+          'cubic-bezier(.2,1.2,.3,1)'
+        );
+
+        animate(
+          actions,
+          [
+            { opacity: 0, transform: 'translateY(24px)' },
+            { opacity: 1, transform: 'none' }
+          ],
+          520,
+          320,
+          'cubic-bezier(.16,1,.3,1)'
+        );
+
+        return;
+      }
 
       animate(
         content,
@@ -540,21 +1003,6 @@
         480,
         70
       );
-
-      if (mode === 'paper') {
-        const visual = document.createElement('div');
-        visual.className = 'visual';
-        visual.innerHTML = '<img><span class="visual-label"></span>';
-
-        ownPhoto(visual.querySelector('img'));
-
-        visual.querySelector('.visual-label').textContent = text(
-          'A tua localização exata não é mostrada.',
-          'Your exact location is not shown.'
-        );
-
-        content.append(visual);
-      }
     }
 
     function choose(options) {
@@ -621,10 +1069,10 @@
       ['next', text('Continuar', 'Continue')]
     ]);
 
-    async function result(ok, a, b) {
+    async function result(ok, a, b, step) {
       await visible();
-      if (ok) haptic('interaction', preview);
-      screen('paper', a, b);
+      if (ok) haptic('heySent', preview);
+      screen('paper', a, b, { scene: ok ? 'ok' : 'off', step, label: labels[step] });
       await next();
     }
 
@@ -1394,6 +1842,95 @@
       }
     }
 
+    /*
+     * No iOS 27 a app não fica inativa enquanto o alerta de «Sempre» está
+     * aberto, por isso o plugin nativo responde ao fim de 1 s com o estado
+     * antigo. Só aqui, no onboarding, esperamos pela resposta verdadeira:
+     * a autorização muda, ou a app fica inativa e volta (o alerta fechou).
+     * Um toque na página (não há alerta à frente) ou 8 s também chegam: se a
+     * pessoa demorar mais, o onboarding segue e o alerta continua por cima.
+     * O pedido em si não muda.
+     */
+    async function alwaysAnswer(before, request) {
+      if (
+        !ios ||
+        auth(before) !== 'when_in_use' ||
+        before?.always_requested === true
+      ) {
+        return request();
+      }
+
+      let left = false;
+      let answeredAt = 0;
+      let touched = false;
+      let handle = null;
+      let done = false;
+
+      const touch = () => { touched = true; };
+
+      document.addEventListener('pointerdown', touch, true);
+
+      try {
+        try {
+          const listener = window.Capacitor?.Plugins?.App?.addListener?.(
+            'appStateChange',
+            (state) => {
+              if (!state?.isActive) {
+                left = true;
+              } else if (left && !answeredAt) {
+                answeredAt = Date.now();
+              }
+            }
+          );
+
+          Promise.resolve(listener).then((value) => {
+            handle = value;
+            if (done) value?.remove?.();
+          }, () => {});
+        } catch (_) {
+          // Sem o plugin App, ficam a mudança de estado, o toque e o prazo.
+        }
+
+        let current = await request();
+
+        // O nativo não chegou a pedir: não há alerta por que esperar.
+        if (
+          auth(current) !== 'when_in_use' ||
+          current?.always_requested !== true
+        ) {
+          return current;
+        }
+
+        touched = false;
+
+        const start = Date.now();
+
+        for (;;) {
+          valid();
+
+          const fresh = await status();
+          valid();
+
+          if (fresh) current = fresh;
+
+          if (
+            auth(current) !== 'when_in_use' ||
+            touched ||
+            (answeredAt && Date.now() - answeredAt > 1200) ||
+            Date.now() - start > 8000
+          ) {
+            return current;
+          }
+
+          await wait(250);
+        }
+      } finally {
+        done = true;
+        document.removeEventListener('pointerdown', touch, true);
+        handle?.remove?.();
+      }
+    }
+
     async function requestLocation(always) {
       valid();
 
@@ -1415,49 +1952,21 @@
           always ? 'always' : 'location',
           () => always && fresh.permission_flow_version !== 2
             ? bg.requestAlways()
-            : bg.requestPermission(always)
+            : always
+              ? alwaysAnswer(fresh, () => bg.requestPermission(true))
+              : bg.requestPermission(always)
         );
       });
 
       await visible();
     }
 
-    async function settings() {
-      if (preview) {
-        simulated.authorization = ios ? 'always' : 'granted';
-        return;
-      }
-
-      valid();
-
-      const opened = await bg.openSettings();
-      valid();
-
-      if (opened === false || opened?.opened === false) {
-        throw new Error('Settings unavailable');
-      }
-
-      screen(
-        'paper',
-        text('Depois, volta aqui.', 'Then come back here.'),
-        ios
-          ? text(
-              'Definições → Margot → Localização.',
-              'Settings → Margot → Location.'
-            )
-          : text(
-              'Margot → Permissões → Localização.',
-              'Margot → Permissions → Location.'
-            )
-      );
-
-      await choose([
-        ['check', text('Continuar', 'Continue')],
-        ['later', text('Agora não', 'Not now'), true]
-      ]);
-
-      await visible();
-    }
+    const labels = {
+      1: text('Localização', 'Location'),
+      2: ios ? text('Sempre', 'Always') : text('Permitir sempre', 'All the time'),
+      3: text('Notificações', 'Notifications'),
+      4: text('Tudo pronto', 'All set')
+    };
 
     root.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -1503,6 +2012,7 @@
 
       document.body.append(host);
       host.showModal();
+      opened = true;
 
       frame = requestAnimationFrame(mirror);
 
@@ -1510,7 +2020,26 @@
         if (member() !== id || !home() || !gate()) abort();
       }, 500);
 
-      if (preview || force || !read(id, 'demo')) {
+      const name = String(script.dataset.name || '').trim().slice(0, 40);
+
+      if (
+        tutorial !== false &&
+        (preview || force || !read(id, 'demo'))
+      ) {
+        screen(
+          'paper',
+          name ? text('Olá, ' + name + '.', 'Hi, ' + name + '.') : text('Olá.', 'Hi.'),
+          text(
+            'A Margot mostra-te quem está a menos de 100 m de ti, agora mesmo: no café, na rua, numa festa. Vamos experimentar com perfis de exemplo. Nada é enviado.',
+            'Margot shows you who is less than 100 m away, right now: at the café, on the street, at a party. Let’s try it with example profiles. Nothing is sent.'
+          ),
+          { scene: 'welcome', step: 0, label: 'Margot' }
+        );
+
+        await choose([
+          ['demo', text('Experimentar', 'Try it')]
+        ]);
+
         await window.MargotDiscoveryTutorial.run({ host, signal, preview });
         if (!preview) save(id, 'demo');
       }
@@ -1518,34 +2047,42 @@
       state = await status();
       valid();
 
-      if (!granted(state) || (!preview && pref('localizacao') === false)) {
+      // Só mostramos o passo quando o pop-up nativo ainda pode aparecer (nunca as Definições).
+      if (
+        (!granted(state) && pending(state) && state.services_enabled !== false) ||
+        (granted(state) && !preview && pref('localizacao') === false)
+      ) {
+
         screen(
           'paper',
-          text('Quem está perto de ti?', 'Who is nearby?'),
-          ios
-            ? text(
-                'A localização permite encontrar pessoas que estão perto de ti.',
-                'Location helps you find people nearby.'
-              )
-            : text(
-                'Permite a localização para veres quem está perto.',
-                'Allow location to see people nearby.'
-              )
+          text('Quem está a menos de 100 m?', 'Who is less than 100 m away?'),
+          text(
+            'A Margot usa a tua localização para te mostrar quem está mesmo aqui. Ninguém vê onde estás: só que estás perto.',
+            'Margot uses your location to show you who is right here. Nobody sees where you are, only that you are nearby.'
+          ),
+          {
+            scene: 'location',
+            step: 1,
+            label: labels[1],
+            hint: ios
+              ? text(
+                  'No alerta, toca em «Permitir durante a utilização da app».',
+                  'In the alert, tap “Allow While Using App”.'
+                )
+              : text(
+                  'No alerta, escolhe «Exata» e depois «Durante a utilização da app».',
+                  'In the alert, choose “Precise”, then “While using the app”.'
+                )
+          }
         );
 
         const choice = await choose([
-          ['allow', text('Continuar', 'Continue')],
+          ['allow', text('Ativar localização', 'Turn on location')],
           ['later', text('Agora não', 'Not now'), true]
         ]);
 
         if (choice === 'allow') {
-          if (!granted(state)) {
-            if (pending(state) && state.services_enabled !== false) {
-              await requestLocation(false);
-            } else {
-              await settings();
-            }
-          }
+          if (!granted(state)) await requestLocation(false);
 
           state = await status();
           valid();
@@ -1564,13 +2101,14 @@
                 ),
             granted(state)
               ? text(
-                  'Já podemos encontrar pessoas por perto.',
-                  'We can now find people nearby.'
+                  'Já podes ver quem está a menos de 100 m de ti.',
+                  'You can now see who is less than 100 m away.'
                 )
               : text(
-                  'Podes ativá-la nas Definições.',
-                  'You can enable it in Settings.'
-                )
+                  'Sem ela, a Margot não te mostra ninguém, nem te mostra a ninguém. Podes ativá-la nas Definições.',
+                  'Without it, Margot can’t show you anyone, or show you to anyone. You can enable it in Settings.'
+                ),
+            1
           );
         }
       }
@@ -1582,25 +2120,29 @@
         ios &&
         granted(state) &&
         auth(state) !== 'always' &&
+        state.always_requested !== true &&
         (preview || pref('localizacao') !== false)
       ) {
         screen(
           'paper',
           text(
-            'E com o telemóvel no bolso?',
-            'And with your phone in your pocket?'
+            'Mesmo com o telemóvel no bolso.',
+            'Even with your phone in your pocket.'
           ),
           text(
-            'Escolhe “Sempre” para permitir atualizações quando sais da Margot.',
-            'Choose “Always” to allow updates when you leave Margot.'
-          )
+            'Com «Sempre», continuas visível e recebes os olás de quem passa por ti, mesmo com a Margot fechada.',
+            'With “Always”, you stay visible and get hellos from people passing by, even with Margot closed.'
+          ),
+          {
+            scene: 'always',
+            step: 2,
+            label: labels[2],
+            hint: text(
+              'No alerta, toca em «Mudar para Permitir sempre».',
+              'In the alert, tap “Change to Always Allow”.'
+            )
+          }
         );
-
-        content.innerHTML =
-          '<div class="pocket-scene" aria-hidden="true">' +
-          '<div class="phone"><img></div><div class="pocket"></div></div>';
-
-        ownPhoto(content.querySelector('img'));
 
         const choice = await choose([
           ['always', text('Continuar', 'Continue')],
@@ -1608,51 +2150,20 @@
         ]);
 
         if (choice === 'always') {
-          state = await status();
-          valid();
-
-          if (state.always_requested !== true) {
-            await requestLocation(true);
-          } else {
-            await settings();
-          }
+          await requestLocation(true);
 
           state = await status();
           valid();
-
-          if (auth(state) !== 'always') {
-            screen(
-              'paper',
-              text(
-                '“Sempre” ainda não está ativo.',
-                '“Always” is not enabled yet.'
-              ),
-              text(
-                'Podes escolhê-lo nas Definições. Sem atualizações, podes deixar de aparecer.',
-                'You can choose it in Settings. Without updates, you may stop appearing.'
-              )
-            );
-
-            const fallbackChoice = await choose([
-              ['settings', text('Continuar', 'Continue')],
-              ['later', text('Agora não', 'Not now'), true]
-            ]);
-
-            if (fallbackChoice === 'settings') {
-              await settings();
-              state = await status();
-              valid();
-            }
-          }
 
           if (granted(state) && auth(state) === 'always') {
             await result(
               true,
-              text('“Sempre” está ativo.', '“Always” is enabled.'),
+              text('«Sempre» está ativo.', '“Always” is enabled.'),
               text(
-                'A localização em segundo plano está autorizada.',
-                'Background location is authorised.'
-              )
+                'Continuas visível mesmo com a Margot fechada.',
+                'You stay visible even with Margot closed.'
+              ),
+              2
             );
           }
         }
@@ -1675,11 +2186,17 @@
       ) {
         screen(
           'paper',
-          text('Recebe os teus olás.', 'Receive your hellos.'),
+          text('Não percas um olá.', 'Don’t miss a hello.'),
           text(
-            'As notificações avisam-te quando recebes um Hey ou uma mensagem.',
-            'Notifications let you know when you receive a Hey or a message.'
-          )
+            'Avisamos-te quando alguém te envia um Hey ou uma mensagem, mesmo com a Margot fechada.',
+            'We’ll let you know when someone sends you a Hey or a message, even with Margot closed.'
+          ),
+          {
+            scene: 'notifications',
+            step: 3,
+            label: labels[3],
+            hint: text('No alerta, toca em «Permitir».', 'In the alert, tap “Allow”.')
+          }
         );
 
         const choice = await choose([
@@ -1712,29 +2229,36 @@
               : text('Notificações desligadas.', 'Notifications are off.'),
             value === 'granted'
               ? text(
-                  'Já podes receber os teus avisos.',
-                  'You can now receive your alerts.'
+                  'Vais saber logo quando alguém te diz olá.',
+                  'You’ll know right away when someone says hello.'
                 )
               : text(
                   'Podes ativá-las mais tarde.',
                   'You can enable them later.'
-                )
+                ),
+            3
           );
         }
       }
 
       screen(
         'paper',
-        text('Vamos até à descoberta.', 'Let’s discover people nearby.'),
+        text('Vês alguém?', 'See someone?'),
         text(
-          'Na área de descoberta encontras as pessoas por perto. Toca numa foto quando quiseres dizer olá.',
-          'Find people nearby in the discovery area. Tap a photo whenever you want to say hello.'
-        )
+          'A Margot ajuda-te a dizer olá!',
+          'Margot helps you say hello!'
+        ),
+        { scene: 'finish', step: 4, label: labels[4] }
       );
+
+      // Vibra quando o «Hey» aparece no radar, como um olá a sério.
+      const hello = setTimeout(() => haptic('heySent', preview), motion.matches ? 300 : 1600);
 
       await choose([
         ['finish', text('Entrar na Margot', 'Enter Margot')]
       ]);
+
+      clearTimeout(hello);
 
       if (!preview) {
         save(id, 'complete');
@@ -1754,7 +2278,8 @@
             text(
               'Podes continuar e voltar a tentar nas definições da Margot.',
               'You can continue and try again in Margot settings.'
-            )
+            ),
+            { scene: 'off' }
           );
 
           await next();
@@ -1772,6 +2297,9 @@
       host.close();
       host.remove();
       cancelActive = null;
+
+      // Depois das permissões, os outros avisos esperam um pouco em vez de aparecerem logo.
+      if (opened && !preview) window.MargotNoticePacing?.quiet();
 
       if (complete) inviteLater(id);
     }

@@ -268,6 +268,8 @@
         if (!pill) {
             pill = document.createElement('aside');
 
+            // Nasce escondida: só aparece quando chega a sua vez entre os avisos.
+            pill.hidden = true;
             pill.className = 'margot-location-pill';
             pill.setAttribute('aria-label', 'Localização');
 
@@ -355,13 +357,21 @@
         const backgroundNotice = needsBackgroundNotice();
         const batteryNotice = needsBatteryNotice();
 
-        const approximate =
-            granted(lastState) &&
-            !backgroundNotice &&
-            (
-                lastState.precise === false ||
-                lastState.permission === 'approximate'
-            );
+        // Sem localização (ou desligada na Margot): ecrã de bloqueio em vez da pílula.
+        const requiredKind = locationRequiredKind();
+        const required = window.MargotLocationRequired;
+
+        if (required) {
+            if (requiredKind && !checking && discovery()) {
+                required.show({
+                    kind: requiredKind,
+                    ios,
+                    onAction: () => requiredAction(requiredKind)
+                });
+            } else {
+                required.hide();
+            }
+        }
 
         if (!backgroundNotice && settingsGuide) {
             closeSettingsGuide?.();
@@ -406,15 +416,10 @@
                 ios ? 'Without “Always”, you may disappear when you leave the app.' :
                     'Allow location all the time so Margot can resume nearby discovery after your phone restarts.'
             )
-            : approximate
-                ? noticeText(
-                    'Ativa a localização exata para descobrires quem está mesmo perto.',
-                    'Enable precise location to discover people nearby.'
-                )
-                : noticeText(
-                    'Sem localização ativa, não conseguimos descobrir quem está perto de ti.',
-                    'Enable location to discover people nearby.'
-                );
+            : noticeText(
+                'Sem localização ativa, não conseguimos descobrir quem está perto de ti.',
+                'Enable location to discover people nearby.'
+            );
 
         pill.querySelector('[data-settings]').textContent =
             disabled() && granted(lastState)
@@ -428,23 +433,66 @@
                     )
                     : 'Abrir definições';
 
-        pill.hidden =
+        const wanted = !(
             checking ||
             document.hidden ||
             dismissed ||
             !discovery() ||
             !lastState ||
             lastState.available === false ||
+            (required && requiredKind) ||
             (
                 granted(lastState) &&
                 !disabled() &&
                 !backgroundNotice &&
-                !batteryNotice &&
-                !approximate
-            );
+                !batteryNotice
+            )
+        );
+
+        // Os lembretes ("Sempre", bateria) esperam a sua vez entre os outros avisos.
+        const pacing = window.MargotNoticePacing;
+
+        if (wanted && pill.hidden && pacing && !pacing.ready('location-pill')) {
+            pill.hidden = true;
+            return;
+        }
+
+        if (wanted && pill.hidden) pacing?.pulse('location-pill');
+
+        pill.hidden = !wanted;
     }
 
-    async function check(force = false) {
+    function locationRequiredKind() {
+        if (!native || !lastState || lastState.available === false) return '';
+
+        if (
+            lastState.services_enabled === false ||
+            (!ios && lastState.permission === 'disabled')
+        ) {
+            return 'services';
+        }
+
+        if (!granted(lastState)) {
+            return pending(lastState) ? 'pending' : 'denied';
+        }
+
+        return disabled() ? 'disabled' : '';
+    }
+
+    async function requiredAction(kind) {
+        if (kind === 'pending' || kind === 'disabled') {
+            await check(true, { tutorial: false });
+            return;
+        }
+
+        const result = await bg().openSettings();
+
+        if (result === false || result?.opened === false) {
+            throw new Error('Settings were not opened');
+        }
+    }
+
+    async function check(force = false, options = {}) {
         const ui = window.MargotPermissionUI;
 
         if (!native || !ui) {
@@ -458,11 +506,12 @@
         cancelled = false;
 
         if (pill) pill.hidden = true;
+        window.MargotLocationRequired?.hide();
 
         try {
             lastState = await bg().status();
 
-            if (await window.MargotWelcome?.run({ state: lastState, force })) {
+            if (await window.MargotWelcome?.run({ state: lastState, force, tutorial: options.tutorial })) {
                 lastState = await bg().status();
                 dismissed = false;
                 return;
@@ -697,6 +746,7 @@
         closeSettingsGuide?.();
 
         if (pill) pill.hidden = true;
+        window.MargotLocationRequired?.hide();
     });
 
     const start = () => {

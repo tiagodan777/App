@@ -228,25 +228,48 @@
         right: 20px;
         margin: auto;
         max-width: 430px;
-        padding: 12px 16px;
-        border-radius: 20px;
-        background: #fffef9f5;
-        box-shadow: 0 4px 22px #22112212;
-        text-align: center;
+        padding: 16px 20px 18px;
+        border-radius: 26px;
+        background: #fffef9f7;
+        box-shadow: 0 14px 40px -12px #4a0a2233, 0 0 0 1px #e1234612;
+        text-align: left;
       }
 
       #margot-demo-hud small {
-        display: block;
-        font-size: 11px;
-        color: #80767b;
-        margin-bottom: 5px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 11.5px;
+        font-weight: 800;
+        letter-spacing: .12em;
+        color: #e12346;
+        margin-bottom: 7px;
+      }
+
+      #margot-demo-hud small::before {
+        content: '';
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #e12346;
+        box-shadow: 0 0 0 0 #e1234666;
+        animation: margot-demo-dot 1.6s ease-out infinite;
+      }
+
+      @keyframes margot-demo-dot {
+        to { box-shadow: 0 0 0 9px #e1234600; }
       }
 
       #margot-demo-hud p {
         margin: 0;
-        font-size: 17px;
-        line-height: 1.35;
-        font-weight: 600;
+        font-size: clamp(19px, 5.4vw, 22px);
+        line-height: 1.25;
+        font-weight: 750;
+        letter-spacing: -.02em;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #margot-demo-hud small::before { animation: none; }
       }
 
       #margot-demo-hud .actions {
@@ -263,8 +286,8 @@
       #margot-demo-hud button {
         border: 0;
         border-radius: 999px;
-        padding: 13px 23px;
-        font: 600 15px -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+        padding: 15px 26px;
+        font: 700 16px -apple-system, BlinkMacSystemFont, Arial, sans-serif;
         background: #e12346;
         color: #fff;
         cursor: pointer;
@@ -326,10 +349,19 @@
 
         hint.animate?.(
           [
-            { opacity: 0, transform: 'translateY(8px)' },
-            { opacity: 1, transform: 'translateY(0)' }
+            { opacity: 0, transform: 'translateY(10px) scale(.96)' },
+            { opacity: 1, transform: 'translateY(0) scale(1)' }
           ],
-          { duration: 300, easing: 'ease-out' }
+          { duration: 420, easing: 'cubic-bezier(.2, 1.2, .3, 1)' }
+        );
+
+        hint.parentElement?.animate?.(
+          [
+            { transform: 'scale(.97)' },
+            { transform: 'scale(1.015)' },
+            { transform: 'scale(1)' }
+          ],
+          { duration: 420, easing: 'ease-out' }
         );
       }
     }

@@ -4,10 +4,28 @@
     Um olá leva a outro | Margot
 {% endblock %}
 
+{% block meta %}
+    {% if og_image|default('') %}
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="Margot">
+        <meta property="og:title" content="Tens um convite para a Margot">
+        <meta property="og:description" content="Vê quem está a menos de 100 m e diz olá. Um olá leva a outro.">
+        <meta property="og:image" content="{{ og_image|e('html_attr') }}">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta name="twitter:card" content="summary_large_image">
+    {% endif %}
+{% endblock %}
+
 {% block styles %}
     <link
         rel="stylesheet"
-        href="{{ doc_root }}estilos/invite.css?v=20260927"
+        href="{{ doc_root }}estilos/invite.css?v=20261214-card-1"
+        data-margot-page-style
+    >
+    <link
+        rel="stylesheet"
+        href="{{ doc_root }}estilos/invite-card.css?v=20261214-1"
         data-margot-page-style
     >
 {% endblock %}
@@ -17,6 +35,9 @@
     class="invite-page"
     data-invitation
     data-url="{{ invitation_url|default('')|e('html_attr') }}"
+    data-code="{{ invitation_code|default('')|e('html_attr') }}"
+    data-name="{{ inviter_name|default('')|e('html_attr') }}"
+    data-photo="{{ inviter_photo|default('')|e('html_attr') }}"
 >
     <a
         class="invite-back"
@@ -50,55 +71,85 @@
         </a>
     {% else %}
         <h1>
-            Um olá<br>
-            leva a outro.
+            {% if personal_invitation %}
+                Traz os teus<br>
+                amigos.
+            {% else %}
+                Tens um<br>
+                convite.
+            {% endif %}
         </h1>
 
         <p class="invite-intro">
             {{ personal_invitation
-                ? 'Traz alguém para a Margot. O próximo encontro pode começar contigo.'
-                : 'Tens um convite para a Margot. Descobre quem está por perto e começa com um Hey.' }}
+                ? 'A Margot fica melhor com mais gente por perto. Partilha o teu cartão onde quiseres.'
+                : 'Descobre quem está a menos de 100 m e começa com um Hey.' }}
         </p>
 
-        <section
-            class="invite-card"
+        <article
+            class="mic-card invite-ticket"
             aria-label="{{ personal_invitation ? 'O teu convite' : 'Convite para a Margot' }}"
         >
-            <span class="invite-spark invite-spark-one" aria-hidden="true">✦</span>
-            <span class="invite-spark invite-spark-two" aria-hidden="true">✦</span>
+            <span class="mic-rings" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="mic-shine" aria-hidden="true"></span>
 
-            {% if personal_invitation %}
-                <div
-                    class="invite-qr"
-                    data-invite-qr
-                    role="img"
-                    aria-label="QR code do teu convite para a Margot"
-                ></div>
+            <header class="mic-top">
+                <span class="mic-kicker">Convite</span>
+                <span class="mic-brand">Margot</span>
+            </header>
 
-                <p class="invite-qr-help" data-qr-help>
-                    Aponta a câmara de outro telemóvel.
-                </p>
-            {% else %}
-                <div class="invite-hello" aria-hidden="true">
-                    Hey<span>✦</span>
-                </div>
+            <p class="mic-title">Um olá<br>leva a outro.</p>
 
-                <p class="invite-qr-help">
-                    O teu bilhete para mais encontros.
-                </p>
-            {% endif %}
+            <div class="mic-from">
+                {% if personal_invitation %}
+                    <img src="{{ inviter_photo|default('')|e('html_attr') }}" alt="">
 
-            <div class="invite-code-label">
-                CÓDIGO DE CONVITE
+                    <span>
+                        <small>Convite de</small>
+                        <b>{{ inviter_name|default('') ?: 'ti' }}</b>
+                    </span>
+                {% else %}
+                    <span class="invite-hello-badge" aria-hidden="true">Hey ✦</span>
+
+                    <span>
+                        <small>Para ti</small>
+                        <b>O teu bilhete para mais encontros</b>
+                    </span>
+                {% endif %}
             </div>
 
-            <button
-                class="invite-code"
-                type="button"
-                data-copy-code
-                aria-label="Copiar código de convite"
-            >{{ invitation_code }}</button>
-        </section>
+            <div class="mic-stub">
+                <div class="mic-code">
+                    <small>Código de convite</small>
+
+                    <button
+                        class="mic-code-value"
+                        type="button"
+                        data-copy-code
+                        aria-label="Copiar código de convite"
+                    >{{ invitation_code }}</button>
+
+                    <em>margot-app.com</em>
+                </div>
+
+                {% if personal_invitation %}
+                    <div
+                        class="mic-qr"
+                        data-invite-qr
+                        role="img"
+                        aria-label="QR code do teu convite para a Margot"
+                    ></div>
+                {% endif %}
+            </div>
+        </article>
+
+        {% if personal_invitation %}
+            <p class="invite-qr-help" data-qr-help>
+                Aponta a câmara de outro telemóvel para o QR.
+            </p>
+
+            <div class="invite-targets" data-invite-targets></div>
+        {% endif %}
 
         {% if personal_invitation %}
             <button class="invite-primary" type="button" data-share-invite>
@@ -106,7 +157,7 @@
                     <path d="M12 16V3m-4 4 4-4 4 4M6 11H4v10h16V11h-2"/>
                 </svg>
 
-                Partilhar convite
+                Mais opções de partilha
             </button>
 
             <button class="invite-secondary" type="button" data-copy-link>
@@ -207,6 +258,7 @@
     <script src="{{ doc_root }}js/vendor/qrcodegen.js?v=20260927"></script>
 {% endif %}
 
-<script src="{{ doc_root }}js/invite.js?v=20261022-share-2"></script>
+<script src="{{ doc_root }}js/invite-card.js?v=20261214-1"></script>
+<script src="{{ doc_root }}js/invite.js?v=20261214-share-3"></script>
 <script src="{{ doc_root }}js/install-app.js?v=20260928-1"></script>
 {% endblock %}

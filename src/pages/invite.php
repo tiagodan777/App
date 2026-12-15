@@ -49,6 +49,18 @@ try {
 
     if ($personal) {
         $code = $invitations->personalCode((string) $session->id);
+
+        // Cartão de convite na descoberta: os mesmos dados da página, em JSON.
+        if (($_GET['formato'] ?? '') === 'json') {
+            json_response([
+                'url' => 'https://go.margot-app.com/invite/' . $code,
+                'code' => Invitation::display($code),
+                'count' => $invitations->confirmedCount((string) $session->id),
+                'name' => (string) $session->primeiro_nome,
+                'photo' => $base . 'imagens/fotos-perfil/'
+                    . rawurlencode((string) ($session->foto_perfil ?: 'default.webp'))
+            ]);
+        }
     } elseif ($code === '' || $invitations->owner($code) === '') {
         http_response_code(404);
 
@@ -60,6 +72,11 @@ try {
     }
 
     echo $twig->render('invite.html', [
+        'og_image' => rtrim((string) DOMAIN, '/') . '/media/convite-margot-og.png',
+        'inviter_name' => $personal ? (string) $session->primeiro_nome : '',
+        'inviter_photo' => $personal
+            ? $base . 'imagens/fotos-perfil/' . rawurlencode((string) ($session->foto_perfil ?: 'default.webp'))
+            : '',
         'personal_invitation' => $personal,
         'invitation_code' => Invitation::display($code),
         'invitation_url' => 'https://go.margot-app.com/invite/' . $code,

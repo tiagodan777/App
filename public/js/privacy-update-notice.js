@@ -48,6 +48,8 @@
     }
 
     function remove() {
+        if (host) window.MargotNoticePacing?.closed('privacy');
+
         host?.remove();
         host = null;
         owner = '';
@@ -456,7 +458,13 @@
         }
 
         if (Date.now() - eligibleSince >= 2000) {
+            // Depois das permissões, espera a sua vez em vez de aparecer logo a seguir.
+            if (window.MargotNoticePacing && !window.MargotNoticePacing.ready('privacy')) {
+                return;
+            }
+
             show(id);
+            window.MargotNoticePacing?.shown('privacy');
         }
     }
 

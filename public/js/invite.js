@@ -116,6 +116,55 @@
             'Para quem está ao teu lado: mostra o QR. Também podes colar a ligação numa mensagem.';
     }
 
+    // Instagram, Mensagens, WhatsApp e TikTok, com o cartão de convite gerado como imagem.
+    const targets = page.querySelector('[data-invite-targets]');
+
+    if (targets && window.MargotInviteCard) {
+        const invite = {
+            url,
+            code: page.dataset.code || '',
+            name: page.dataset.name || '',
+            photo: page.dataset.photo || ''
+        };
+
+        targets.replaceChildren(window.MargotInviteCard.targets());
+
+        targets.addEventListener('click', async event => {
+            const button = event.target.closest('[data-share-target]');
+
+            if (!button || button.disabled) return;
+
+            button.disabled = true;
+            tell(
+                ['instagram', 'tiktok'].includes(button.dataset.shareTarget)
+                    ? 'A preparar o teu cartão…'
+                    : ''
+            );
+
+            try {
+                const result = await window.MargotInviteCard.share(
+                    button.dataset.shareTarget,
+                    invite
+                );
+
+                tell(
+                    result?.method === 'copy'
+                        ? 'Convite copiado. Cola-o numa mensagem.'
+                        : ''
+                );
+            } catch (error) {
+                if (error?.name !== 'AbortError') {
+                    tell(
+                        'Não foi possível abrir essa app. Podes copiar a ligação ou mostrar o QR.',
+                        true
+                    );
+                }
+            } finally {
+                button.disabled = false;
+            }
+        });
+    }
+
     share?.addEventListener('click', async () => {
         if (share.disabled) return;
 

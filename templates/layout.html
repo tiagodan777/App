@@ -42,6 +42,13 @@
     <link rel="stylesheet" href="{{ doc_root }}estilos/permission-experience.css?v=20260929-fluidez-2">
     <link rel="stylesheet" href="{{ doc_root }}estilos/location-pocket.css?v=20261010-pocket-1">
     <link rel="stylesheet" href="{{ doc_root }}estilos/invisible-state.css?v=20261011-1">
+
+    {% if session.id %}
+        <link rel="stylesheet" href="{{ doc_root }}estilos/location-required.css?v=20261214-1">
+        <link rel="stylesheet" href="{{ doc_root }}estilos/invite-card.css?v=20261214-1">
+    {% endif %}
+
+    {% block meta %}{% endblock %}
 </head>
 
 <body>
@@ -211,18 +218,21 @@
         <script src="{{ doc_root }}js/chat-camera.js?v=20260923-camera"></script>
         <script src="{{ doc_root }}js/daylies.js?v=20261018-entry1"></script>
         <script src="{{ doc_root }}js/activity-reminders.js?v=20260921"></script>
-        <script src="{{ doc_root }}js/discovery-invite-notice.js?v=20261022-2"></script>
-        <script src="{{ doc_root }}js/discovery-tutorial.js?v=20261022-intro-4"></script>
-        <script src="{{ doc_root }}js/welcome-onboarding.js?v=20261022-real-tutorial-1" data-photo="{{ doc_root }}imagens/fotos-perfil/{{ session.foto_perfil|default('default.webp')|e('html_attr') }}"></script>
-        <script src="{{ doc_root }}js/location-onboarding.js?v=20261025-reliability-1"></script>
-        <script src="{{ doc_root }}js/privacy-update-notice.js?v=20261022-motion-1"></script>
+        <script src="{{ doc_root }}js/notice-pacing.js?v=20261214-1"></script>
+        <script src="{{ doc_root }}js/invite-card.js?v=20261214-1"></script>
+        <script src="{{ doc_root }}js/invite-prompt.js?v=20261214-1"></script>
+        <script src="{{ doc_root }}js/discovery-tutorial.js?v=20261214-hud-1"></script>
+        <script src="{{ doc_root }}js/welcome-onboarding.js?v=20261214-onboarding-2" data-photo="{{ doc_root }}imagens/fotos-perfil/{{ session.foto_perfil|default('default.webp')|e('html_attr') }}" data-name="{{ session.primeiro_nome|default('')|e('html_attr') }}"></script>
+        <script src="{{ doc_root }}js/location-required.js?v=20261214-1"></script>
+        <script src="{{ doc_root }}js/location-onboarding.js?v=20261214-required-1"></script>
+        <script src="{{ doc_root }}js/privacy-update-notice.js?v=20261214-pacing-1"></script>
         <script src="{{ doc_root }}js/location-notice-video.js?v=20261010-premium-3" defer></script>
         <script src="{{ doc_root }}js/location-privacy.js?v=20261025-reliability-1"></script>
         <script src="{{ doc_root }}js/background-location.js?v=20261025-reliability-1"></script>
         <script src="{{ doc_root }}js/websocket-location.js?v=20261025-reliability-1"></script>
         <script src="{{ doc_root }}js/websocket-alerts.js?v=20260917-chat1"></script>
         <script src="{{ doc_root }}js/websocket.js?v=20261025-reliability-1"></script>
-        <script src="{{ doc_root }}js/home-location.js?v=20261213-casa-2"></script>
+        <script src="{{ doc_root }}js/home-location.js?v=20261214-pacing-1"></script>
         <script src="{{ doc_root }}js/menu-invisivel.js?v=20261213-casa-1"></script>
         <script src="{{ doc_root }}js/javascript-geral.js?v=20261022-loading-1"></script>
         <script src="{{ doc_root }}js/margot-gesture-feedback.js?v=20261117-chat-motion-5"></script>
