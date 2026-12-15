@@ -187,7 +187,7 @@ const waitTitle = async (page, text) => {
   await context.close();
 }
 
-// 2. Pré-visualização Android: só o pop-up nativo da localização, sem «Permitir sempre».
+// 2. Pré-visualização Android: localização e logo a seguir «Permitir sempre».
 {
   const { page, context, errors } = await open({});
   await page.evaluate(() => { window.MargotWelcome.preview('android'); });
@@ -198,6 +198,11 @@ const waitTitle = async (page, text) => {
   await choose(page, 'allow');
   await waitTitle(page, 'Localização ativa.');
   await choose(page, 'next');
+  await waitTitle(page, 'Um toque em «Permitir sempre».');
+  check(await page.locator('.page .opt.pick').innerText() === 'Permitir sempre', 'página Android destaca «Permitir sempre»');
+  await choose(page, 'always');
+  await waitTitle(page, '«Permitir sempre» está ativo.');
+  await choose(page, 'next');
   await waitTitle(page, 'Não percas um olá.');
   await choose(page, 'later');
   await waitTitle(page, 'Vês alguém?');
@@ -207,13 +212,14 @@ const waitTitle = async (page, text) => {
   await context.close();
 }
 
-// 3. Android nativo: pop-up da localização e mais nada, como hoje (nunca as definições).
-{
+// 3. Android nativo: pop-up da localização e logo a seguir «Permitir sempre» (pedido nativo, sem definições).
+for (const accept of [true, false]) {
   const { page, context, errors } = await open({
     platform: 'android', push: 'granted',
     state: { authorization: 'not_determined', permission: 'not_determined', background_permission_required: true,
-      background_permission_granted: false },
-    onRequest: { location: { authorization: 'granted', permission: 'precise' } }
+      background_permission_granted: false, background_permission_flow: 2, background_permission_label: 'Permitir o tempo todo' },
+    onRequest: { location: { authorization: 'granted', permission: 'precise' } },
+    onBackground: accept ? { background_permission_granted: true, background_permission_required: false } : {}
   });
   await waitTitle(page, 'Olá, Tiago.');
   await choose(page, 'demo');
@@ -222,15 +228,22 @@ const waitTitle = async (page, text) => {
   await waitTitle(page, 'Localização ativa.');
   equal(await page.evaluate(() => window.prefs.localizacao), true, 'localização ligada nas preferências');
   await choose(page, 'next');
+  await waitTitle(page, 'Um toque em «Permitir sempre».');
+  equal(await page.locator('.page .opt.pick').innerText(), 'Permitir o tempo todo', 'usa o rótulo do Android');
+  await choose(page, 'always');
+  if (accept) {
+    await waitTitle(page, '«Permitir sempre» está ativo.');
+    await choose(page, 'next');
+  }
   await waitTitle(page, 'Vês alguém?');
   await choose(page, 'finish');
   await page.waitForFunction(() => !window.MargotWelcome.busy);
   equal(await page.evaluate(() => window.calls),
-    ['tutorial', 'requestPermission:false'], 'só o pop-up nativo, sem definições nem «Permitir sempre»');
+    ['tutorial', 'requestPermission:false', 'requestBackgroundPermission'], `pedidos nativos, sem definições (${accept ? 'aceita' : 'recusa'})`);
   check(await page.evaluate(() => window.haptics.includes('heySent')), 'vibra com o «Hey» do último ecrã');
   check(await page.evaluate(() => !window.MargotNoticePacing.ready('privacy')), 'avisos esperam depois das permissões');
   check(await page.evaluate(() => !document.querySelector('.margot-location-pill:not([hidden])')), 'lembrete de «Permitir sempre» espera a sua vez');
-  equal(errors, [], 'sem erros no Android');
+  equal(errors, [], `sem erros no Android (${accept ? 'aceita' : 'recusa'})`);
   await context.close();
 }
 

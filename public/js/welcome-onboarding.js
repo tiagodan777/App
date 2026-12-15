@@ -741,8 +741,14 @@
     let simulated = {
       authorization: 'not_determined',
       permission_flow_version: 2,
-      always_requested: false
+      always_requested: false,
+      background_permission_required: !ios,
+      background_permission_granted: ios
     };
+
+    const backgroundMissing = (current) =>
+      current?.background_permission_required === true &&
+      current?.background_permission_granted !== true;
 
     const status = async () =>
       preview ? { ...simulated } : bg.status();
@@ -1968,6 +1974,25 @@
       4: text('Tudo pronto', 'All set')
     };
 
+    // Android: não há pop-up para «Permitir sempre». O próprio pedido do Android abre a página
+    // de localização da Margot; a pessoa escolhe e volta. Sem ecrãs a insistir depois.
+    async function requestBackground() {
+      valid();
+
+      if (preview) {
+        simulated.background_permission_granted = true;
+        simulated.background_permission_required = false;
+        return;
+      }
+
+      await ui.run(() => {
+        valid();
+        return ui.guide('always', () => bg.requestBackgroundPermission());
+      });
+
+      await visible();
+    }
+
     root.addEventListener('submit', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -2159,6 +2184,67 @@
             await result(
               true,
               text('«Sempre» está ativo.', '“Always” is enabled.'),
+              text(
+                'Continuas visível mesmo com a Margot fechada.',
+                'You stay visible even with Margot closed.'
+              ),
+              2
+            );
+          }
+        }
+      }
+
+      if (!ios) {
+        state = await status();
+        valid();
+      }
+
+      // Android: «Permitir sempre» logo a seguir à localização, como o «Sempre» do iPhone.
+      if (
+        !ios &&
+        granted(state) &&
+        backgroundMissing(state) &&
+        (preview || pref('localizacao') !== false)
+      ) {
+        screen(
+          'paper',
+          text('Um toque em «Permitir sempre».', 'One tap on “Allow all the time”.'),
+          text(
+            'Assim continuas visível e recebes os olás de quem passa por ti, mesmo com a Margot fechada.',
+            'That way you stay visible and get hellos from people passing by, even with Margot closed.'
+          ),
+          {
+            scene: 'android-always',
+            step: 2,
+            label: labels[2],
+            data: { label: state.background_permission_label },
+            hint: state.background_permission_flow === 2 || preview
+              ? text(
+                  'Escolhe «Permitir sempre» e volta à Margot.',
+                  'Choose “Allow all the time” and come back to Margot.'
+                )
+              : text(
+                  'Toca em Permissões → Localização → «Permitir sempre» e volta à Margot.',
+                  'Tap Permissions → Location → “Allow all the time” and come back to Margot.'
+                )
+          }
+        );
+
+        const choice = await choose([
+          ['always', text('Continuar', 'Continue')],
+          ['later', text('Agora não', 'Not now'), true]
+        ]);
+
+        if (choice === 'always') {
+          await requestBackground();
+
+          state = await status();
+          valid();
+
+          if (!backgroundMissing(state)) {
+            await result(
+              true,
+              text('«Permitir sempre» está ativo.', '“Allow all the time” is on.'),
               text(
                 'Continuas visível mesmo com a Margot fechada.',
                 'You stay visible even with Margot closed.'

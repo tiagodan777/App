@@ -210,11 +210,10 @@ public final class BackgroundLocationPlugin extends Plugin {
             if (BackgroundLocationService.hasBackgroundLocationPermission(getContext())
                 || !BackgroundLocationService.hasLocationPermission(getContext())) {
                 call.resolve(statusData());
-            } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
-                requestPermissionForAlias("backgroundLocation", call, "backgroundPermissionResult");
             } else {
-                // Android 11+ grants "Allow all the time" only from Settings.
-                openSettings(call);
+                // Android 10 mostra «Permitir sempre» no pop-up. No Android 11+ o próprio pedido
+                // abre a página de localização da Margot; o resultado chega quando a pessoa volta.
+                requestPermissionForAlias("backgroundLocation", call, "backgroundPermissionResult");
             }
         });
     }
@@ -396,6 +395,8 @@ public final class BackgroundLocationPlugin extends Plugin {
         boolean backgroundPermission = BackgroundLocationService.hasBackgroundLocationPermission(getContext());
         result.put("background_permission_granted", backgroundPermission);
         result.put("background_permission_required", !backgroundPermission);
+        // 2: requestBackgroundPermission abre logo a página de localização da Margot.
+        result.put("background_permission_flow", 2);
         result.put("restart_after_reboot_enabled", backgroundPermission && locationGranted && locationEnabled
             && BackgroundLocationService.isStartRequested(getContext()) && visible
             && BackgroundLocationService.isValidToken(BackgroundLocationService.readToken(getContext())));
