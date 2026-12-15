@@ -368,13 +368,18 @@ for (const platform of ['android', 'ios']) {
   await context.close();
 }
 
-// 9. Convite: uma vez por abertura, 2 por dia, em qualquer página; a contagem antiga (v1) recomeça.
+// 9. Convite: 1 vez por dia e no máximo 3 em 7 dias, em qualquer página; a contagem antiga (v1) recomeça.
 {
   const { page, context } = await open({ people: 6 }, { clock: true });
   const visible = () => page.evaluate(() => window.MargotInvitePrompt.visible);
   const reopen = () => page.evaluate(() => { sessionStorage.removeItem('margot-invite-open-v2:' + window.membroId); });
   // O cartão espera pelos dados do convite: dá-lhe uns segundos depois do momento escolhido.
   const settle = async () => { for (let i = 0; i < 8 && !await visible(); i++) await page.clock.runFor(1000); };
+  const history = (daysAgo) => page.evaluate((days) => {
+    const now = Date.now();
+    localStorage.setItem('margot-invite-prompt-v2:' + window.membroId,
+      JSON.stringify({ shows: days.map((d) => now - d * 86400000 - 3600000) }));
+  }, daysAgo);
   await page.evaluate(() => {
     const today = new Date();
     const day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
@@ -383,19 +388,23 @@ for (const platform of ['android', 'ios']) {
   });
   await page.clock.runFor(46000);
   await settle();
-  check(await visible(), 'a contagem de hoje recomeçou e aparece fora da descoberta');
+  check(await visible(), 'a contagem antiga recomeçou e aparece fora da descoberta');
   check((await page.locator('.mip-lead').innerText()).includes('Quanto mais amigos na Margot'), 'fora da descoberta não fala de quem está perto');
-  await page.evaluate(() => window.MargotInvitePrompt.close());
-  await page.clock.runFor(60000);
-  check(!await visible(), 'só uma vez por abertura');
-  await reopen();
-  await page.clock.runFor(46000);
-  await settle();
-  check(await visible(), 'segunda abertura, segunda vez');
   await page.evaluate(() => window.MargotInvitePrompt.close());
   await reopen();
   await page.clock.runFor(70000);
-  check(!await visible(), 'no máximo 2 vezes por dia');
+  check(!await visible(), 'no máximo 1 vez por dia');
+
+  await history([1, 3, 5]);
+  await reopen();
+  await page.clock.runFor(70000);
+  check(!await visible(), 'no máximo 3 vezes em 7 dias');
+
+  await history([1, 3, 8]);
+  await reopen();
+  await page.clock.runFor(46000);
+  await settle();
+  check(await visible(), 'o que tem mais de 7 dias já não conta');
   await context.close();
 }
 

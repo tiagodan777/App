@@ -3,11 +3,13 @@
 
     // Convite: em qualquer página, num momento aleatório no primeiro minuto depois de abrir a app,
     // escurece e desfoca o fundo e mostra o cartão de convite da Margot.
-    // No máximo 2 vezes por dia, uma por cada abertura; depois de partilhar, descansa 7 dias.
+    // No máximo 1 vez por dia e 3 vezes em 7 dias; depois de partilhar, descansa 7 dias.
     if (window.MargotInvitePrompt) return;
 
     const MAX_NEARBY = 5;
-    const PER_DAY = 2;
+    const PER_DAY = 1;
+    const PER_WEEK = 3;
+    const WEEK_MS = 7 * 86400000;
     const EARLIEST_MS = 5000;
     const LATEST_MS = 45000;
     const WINDOW_MS = 60000;
@@ -53,9 +55,27 @@
         } catch (_) {}
     }
 
-    function shownToday() {
+    function sameDay(time) {
+        const day = new Date(time);
+        const now = new Date();
+        return day.getFullYear() === now.getFullYear() && day.getMonth() === now.getMonth() && day.getDate() === now.getDate();
+    }
+
+    // Quando foi mostrado nos últimos 7 dias (as versões anteriores só guardavam o dia e a contagem).
+    function shows() {
         const saved = record();
-        return saved.day === localDay() ? Number(saved.count) || 0 : 0;
+        const now = Date.now();
+        const list = Array.isArray(saved.shows) ? saved.shows.map(Number) : [];
+
+        if (!list.length && saved.day === localDay() && Number(saved.count) > 0) {
+            list.push(Number(saved.shownAt) || now);
+        }
+
+        return list.filter((time) => time > now - WEEK_MS && time <= now);
+    }
+
+    function shownToday() {
+        return shows().filter(sameDay).length;
     }
 
     function allowedToday() {
@@ -63,7 +83,7 @@
 
         if (Number(saved.sharedAt) && Date.now() - Number(saved.sharedAt) < REST_AFTER_SHARE) return false;
 
-        return shownToday() < PER_DAY;
+        return shownToday() < PER_DAY && shows().length < PER_WEEK;
     }
 
     // A abertura atual da app fica em sessionStorage, para o minuto continuar a contar entre páginas.
@@ -264,7 +284,8 @@
         document.body.append(host);
         document.documentElement.classList.add('margot-invite-open');
         window.MargotNoticePacing?.shown('invite');
-        remember({ day: localDay(), count: shownToday() + 1, shownAt: Date.now() });
+        const now = Date.now();
+        remember({ day: localDay(), count: shownToday() + 1, shownAt: now, shows: [...shows(), now] });
         saveOpen({ ...currentOpen(), done: true });
         window.MargotHaptics?.feedback?.('interaction');
 
