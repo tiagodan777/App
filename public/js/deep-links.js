@@ -82,15 +82,41 @@
         }
     }
 
+    // O iOS e o Android recusam abrir as definições enquanto a app ainda não está ativa no ecrã
+    // (acabou de ser aberta pela ligação). Espera até estar ativa e visível, e só então abre.
+    var definicoesPendentes = false;
+
     function abrirDefinicoes() {
-        window.setTimeout(function () {
-            try {
-                Promise.resolve(window.Capacitor.registerPlugin('BackgroundLocation').openSettings())
-                    .catch(function (erro) { console.error('[Margot Deep Links]', erro); });
-            } catch (erro) {
-                console.error('[Margot Deep Links]', erro);
-            }
-        }, 400);
+        if (definicoesPendentes) {
+            return;
+        }
+
+        definicoesPendentes = true;
+        var appPlugin = obterApp();
+        var tentativas = 0;
+
+        function tentar() {
+            Promise.resolve(appPlugin.getState ? appPlugin.getState() : { isActive: true })
+                .catch(function () { return { isActive: true }; })
+                .then(function (estado) {
+                    if ((!estado || !estado.isActive || document.visibilityState !== 'visible') && tentativas++ < 40) {
+                        window.setTimeout(tentar, 250);
+                        return;
+                    }
+
+                    window.setTimeout(function () {
+                        definicoesPendentes = false;
+                        try {
+                            Promise.resolve(window.Capacitor.registerPlugin('BackgroundLocation').openSettings())
+                                .catch(function (erro) { console.error('[Margot Deep Links]', erro); });
+                        } catch (erro) {
+                            console.error('[Margot Deep Links]', erro);
+                        }
+                    }, 700);
+                });
+        }
+
+        tentar();
     }
 
     function abrirDeepLink(urlRecebido) {
@@ -142,7 +168,15 @@
             var lancamento = await appPlugin.getLaunchUrl();
 
             if (lancamento && lancamento.url) {
-                abrirDeepLink(lancamento.url);
+                var jaTratado = false;
+                try {
+                    jaTratado = window.sessionStorage.getItem('margot-launch-url') === lancamento.url;
+                    window.sessionStorage.setItem('margot-launch-url', lancamento.url);
+                } catch (erro) {}
+
+                if (!jaTratado || !pedeDefinicoes(lancamento.url)) {
+                    abrirDeepLink(lancamento.url);
+                }
             }
         } catch (erro) {
             console.error('[Margot Deep Links]', erro);
