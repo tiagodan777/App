@@ -71,23 +71,23 @@
     </div>
 
     {% if session.id %}
-        <footer id="menuPrincipal">
+        <footer id="menuPrincipal" data-margot-no-back-swipe>
             <nav aria-label="Menu principal">
                 <ul>
                     <li>
-                        <a href="{{ doc_root }}index" aria-label="Início">
+                        <a href="{{ doc_root }}index" draggable="false" aria-label="Início">
                             <img src="{{ doc_root }}imagens/icones-menu/home.png" alt="" aria-hidden="true" draggable="false">
                         </a>
                     </li>
 
                     <li>
-                        <a href="{{ doc_root }}messages" aria-label="Mensagens">
+                        <a href="{{ doc_root }}messages" draggable="false" aria-label="Mensagens">
                             <img src="{{ doc_root }}imagens/icones-menu/messages.png" alt="" aria-hidden="true" draggable="false">
                         </a>
                     </li>
 
                     <li>
-                        <a href="{{ doc_root }}profile/{{ session.id }}" aria-label="Perfil">
+                        <a href="{{ doc_root }}profile/{{ session.id }}" draggable="false" aria-label="Perfil">
                             <img src="{{ doc_root }}imagens/icones-menu/user.png" alt="" aria-hidden="true" draggable="false">
                         </a>
                     </li>

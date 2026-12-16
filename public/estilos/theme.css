@@ -201,13 +201,37 @@
         background: transparent;
     }
 
+    /* O mesmo vidro em cinzento fumado. */
     #menuPrincipal > nav > ul {
-        background-color: #171719e6;
-        border-color: #ffffff18;
+        background: linear-gradient(180deg, rgba(52, 52, 60, 0.62), rgba(22, 22, 27, 0.52));
+        border-color: rgba(255, 255, 255, 0.14);
+        box-shadow:
+            0 14px 34px -10px rgba(0, 0, 0, 0.7),
+            inset 0 1px 1px rgba(255, 255, 255, 0.22),
+            inset 0 -1px 1px rgba(255, 255, 255, 0.06),
+            inset 0 0 14px rgba(255, 255, 255, 0.04);
+    }
+
+    #menuPrincipal > nav > ul::after {
+        background:
+            radial-gradient(90% 120% at 18% -30%, rgba(255, 255, 255, 0.16), transparent 55%),
+            linear-gradient(180deg, rgba(255, 255, 255, 0.09), transparent 42%);
     }
 
     #menuPrincipal > nav > ul > li > a.active {
         background-color: #ffffff16;
+    }
+
+    @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+        #menuPrincipal > nav > ul {
+            background: rgba(26, 26, 30, 0.97);
+        }
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+        #menuPrincipal > nav > ul {
+            background: rgba(26, 26, 30, 0.97);
+        }
     }
 
     .heys-abrir {
@@ -687,7 +711,6 @@ body,
     .mini-menu,
     .hoje-editor-sheet,
     .acoes-perfil-caixa,
-    #menuPrincipal > nav > ul,
     .mensagem-aviso,
     .hey-aviso {
         -webkit-backdrop-filter: none;

@@ -252,6 +252,7 @@
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const animations = new Map();
     let bar = null, selected = null, press = null, frame = 0, motionUntil = 0;
+    let drag = null, swallowClickUntil = 0, dispatching = false;
     const buttons = '#menuPrincipal a[href], #menuPrincipal .menu-principal-botao';
     const control = target => target?.closest?.(buttons);
 
@@ -276,7 +277,7 @@
 
     function updateSelection() {
         frame = 0;
-        if (!bar) return;
+        if (!bar || drag?.active) return;
         const button = bar.querySelector('a[aria-current="page"], a.active');
         if (!button) {
             selected = null;
@@ -378,6 +379,132 @@
         schedule();
     }
 
+    /* Deslizar ao longo da barra: a bolha segue o dedo e só se navega ao largar. */
+    const tabs = () => Array.from(bar?.querySelectorAll(':scope > li > a[href]') || []);
+    function geometry(link) {
+        let x = 0, node = link;
+        while (node && node !== bar) { x += node.offsetLeft; node = node.offsetParent; }
+        return { x, width: link.offsetWidth, height: link.offsetHeight };
+    }
+    function nearest(list, center) {
+        let best = 0, distance = Infinity;
+        list.forEach((link, index) => {
+            const g = geometry(link), d = Math.abs(g.x + g.width / 2 - center);
+            if (d < distance) { distance = d; best = index; }
+        });
+        return best;
+    }
+    function hover(list, index) {
+        list.forEach((link, i) => link.classList.toggle('menu-sob-bolha', i === index));
+    }
+    function moveDrag(event) {
+        const list = tabs();
+        if (!list.length) return;
+        const bounds = bar.getBoundingClientRect();
+        const first = geometry(list[0]), last = geometry(list[list.length - 1]);
+        const min = first.x + first.width / 2, max = last.x + last.width / 2;
+        let center = (event.clientX - bounds.left) * (bar.offsetWidth / (bounds.width || 1));
+        // Elástico nas pontas, como nos menus da Apple.
+        if (center < min) center = min - Math.sqrt(min - center) * 3;
+        else if (center > max) center = max + Math.sqrt(center - max) * 3;
+        const index = nearest(list, center);
+        const g = geometry(list[index]);
+        bar.style.setProperty('--menu-choice-x', (center - g.width / 2) + 'px');
+        bar.style.setProperty('--menu-choice-width', g.width + 'px');
+        bar.style.setProperty('--menu-choice-height', g.height + 'px');
+        if (!reduced.matches) {
+            const dt = Math.max(1, event.timeStamp - drag.lastTime);
+            const speed = Math.min(1, Math.abs(event.clientX - drag.lastX) / dt / 2);
+            bar.style.setProperty('--menu-bubble-sx', (1.16 + speed * .14).toFixed(3));
+            bar.style.setProperty('--menu-bubble-sy', (1.22 - speed * .1).toFixed(3));
+        }
+        drag.lastX = event.clientX;
+        drag.lastTime = event.timeStamp;
+        if (index !== drag.index) {
+            drag.index = index;
+            hover(list, index);
+            try { window.MargotHaptics?.feedback?.('interaction'); } catch (_) {}
+        }
+    }
+    function startDrag(event) {
+        if (press) release(true);
+        drag.active = true;
+        try { bar.setPointerCapture(event.pointerId); } catch (_) {}
+        const list = tabs();
+        const bounds = bar.getBoundingClientRect();
+        drag.index = nearest(list, (event.clientX - bounds.left) * (bar.offsetWidth / (bounds.width || 1)));
+        drag.lastX = event.clientX;
+        drag.lastTime = event.timeStamp;
+        bar.dataset.menuDragging = 'true';
+        hover(list, drag.index);
+        // Começar fora do separador atual também conta como passar por um.
+        if (list[drag.index] !== selected) {
+            try { window.MargotHaptics?.feedback?.('interaction'); } catch (_) {}
+        }
+    }
+    function endDrag(cancelled) {
+        const current = drag;
+        drag = null;
+        if (!current?.active || !bar) return;
+        try { bar.releasePointerCapture(current.pointerId); } catch (_) {}
+        delete bar.dataset.menuDragging;
+        bar.style.removeProperty('--menu-bubble-sx');
+        bar.style.removeProperty('--menu-bubble-sy');
+        const list = tabs();
+        hover(list, -1);
+        swallowClickUntil = performance.now() + 450;
+        const link = cancelled ? null : list[current.index];
+        if (link && link !== selected) {
+            const g = geometry(link);
+            bar.style.setProperty('--menu-choice-x', g.x + 'px');
+            bar.style.setProperty('--menu-choice-width', g.width + 'px');
+            motionUntil = performance.now() + 460;
+            // O mesmo caminho de um toque: a navegação SPA e os outros ouvintes do menu.
+            dispatching = true;
+            try {
+                link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, detail: 1 }));
+            } finally {
+                dispatching = false;
+            }
+        }
+        schedule();
+    }
+    function cancelDrag() {
+        if (drag?.active) endDrag(true);
+        drag = null;
+    }
+
+    window.addEventListener('click', event => {
+        if (dispatching || performance.now() > swallowClickUntil) return;
+        if (!event.target?.closest?.('#menuPrincipal')) return;
+        swallowClickUntil = 0;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }, true);
+    document.addEventListener('pointerdown', event => {
+        if (!bar || !event.isPrimary || event.button !== 0) return;
+        if (event.target?.closest?.('#menuPrincipal > nav > ul') !== bar) return;
+        cancelDrag();
+        swallowClickUntil = 0;
+        drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, active: false, index: -1 };
+    }, { capture: true, passive: true });
+    document.addEventListener('pointermove', event => {
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        if (!drag.active) {
+            const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+            if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+            if (Math.abs(dx) < 8) return;
+            startDrag(event);
+        }
+        moveDrag(event);
+    }, { capture: true, passive: true });
+    document.addEventListener('pointerup', event => {
+        if (drag && event.pointerId === drag.pointerId) endDrag(false);
+    }, { capture: true, passive: true });
+    document.addEventListener('pointercancel', event => {
+        if (drag && event.pointerId === drag.pointerId) endDrag(true);
+    }, { capture: true, passive: true });
+
     document.addEventListener('pointerdown', event => {
         const button = control(event.target);
         if (!button || !event.isPrimary || event.button !== 0) return;
@@ -400,6 +527,7 @@
         release(false, true);
     }, true);
     function reset() {
+        cancelDrag();
         press = null;
         motionUntil = 0;
         animations.forEach(animation => animation.cancel());
@@ -410,7 +538,8 @@
     window.addEventListener('pagehide', reset);
     window.addEventListener('resize', schedule, { passive: true });
     document.addEventListener('margot:page-ready', schedule);
-    window.MargotMenuMotion = { isAnimating: () => !reduced.matches && (Boolean(press) || performance.now() < motionUntil) };
+    window.MargotMenuMotion = { isAnimating: () => Boolean(drag?.active) || (!reduced.matches && (Boolean(press) || performance.now() < motionUntil)),
+        isDragging: () => Boolean(drag?.active) };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup, { once: true });
     else setup();
 })();

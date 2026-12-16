@@ -329,14 +329,22 @@ body.margot-mini-menu-aberto #menuPrincipal {
     margin: 0 !important;
     padding: 8px 10px;
     list-style: none;
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    border-radius: 35px;
-    background-color: rgba(0, 0, 0, 0.1);
-    -webkit-backdrop-filter: blur(2px);
-    backdrop-filter: blur(2px);
+    position: relative;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    /* Liquid Glass: vidro translúcido em cápsula, com aro claro, reflexo e sombra. */
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.3));
+    -webkit-backdrop-filter: blur(18px) saturate(1.8);
+    backdrop-filter: blur(18px) saturate(1.8);
     box-shadow:
-        0 6px 24px rgba(0, 0, 0, 0.08),
-        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        0 14px 34px -10px rgba(30, 16, 80, 0.35),
+        0 2px 8px rgba(30, 16, 80, 0.08),
+        inset 0 1px 1px rgba(255, 255, 255, 0.95),
+        inset 0 -1px 1px rgba(255, 255, 255, 0.35),
+        inset 0 0 14px rgba(255, 255, 255, 0.28);
     display: flex;
     flex-flow: row nowrap;
     justify-content: space-between;
@@ -344,7 +352,37 @@ body.margot-mini-menu-aberto #menuPrincipal {
     gap: 4px;
 }
 
+/* Reflexo: brilho no topo e luz rasante do canto. */
+#menuPrincipal > nav > ul::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: inherit;
+    pointer-events: none;
+    background:
+        radial-gradient(90% 120% at 18% -30%, rgba(255, 255, 255, 0.55), transparent 55%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.32), transparent 42%);
+}
+
+/* Sem desfoque, o vidro fica quase opaco para os ícones continuarem legíveis. */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    #menuPrincipal > nav > ul {
+        background: rgba(248, 247, 252, 0.96);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    #menuPrincipal > nav > ul {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        background: rgba(248, 247, 252, 0.96);
+    }
+}
+
 #menuPrincipal > nav > ul > li {
+    position: relative;
+    z-index: 3;
     min-width: 0;
     flex: 1 1 0;
     display: flex;
@@ -367,8 +405,12 @@ body.margot-mini-menu-aberto #menuPrincipal {
     color: #000000;
     text-decoration: none;
     cursor: pointer;
-    touch-action: manipulation;
+    touch-action: none;
     -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+    user-select: none;
+    -webkit-user-select: none;
     display: flex;
     justify-content: center;
     align-items: center;
