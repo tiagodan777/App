@@ -107,6 +107,13 @@
                     window.setTimeout(function () {
                         definicoesPendentes = false;
                         try {
+                            // A app verifica tudo de uma vez (localização "Sempre", exata e notificações)
+                            // com o fluxo do onboarding. Sem esse fluxo (página sem sessão), abre as definições.
+                            if (window.MargotLocationOnboarding && typeof window.MargotLocationOnboarding.open === 'function') {
+                                Promise.resolve(window.MargotLocationOnboarding.open({ source: 'email' }))
+                                    .catch(function (erro) { console.error('[Margot Deep Links]', erro); });
+                                return;
+                            }
                             Promise.resolve(window.Capacitor.registerPlugin('BackgroundLocation').openSettings())
                                 .catch(function (erro) { console.error('[Margot Deep Links]', erro); });
                         } catch (erro) {
