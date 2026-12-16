@@ -35,6 +35,22 @@
     $nearby->syncAppState($a, true);
     $nearby->evaluateMember($a);
     same(null, $push->nextJob(), 'Cooldown persiste ao fechar e reabrir');
+    // A pergunta da roupa só volta ao fim de CLOTHES_GAP_DAYS dias de calendário.
+    $reminders = new App\CMS\ActivityReminders($db, $push);
+    $dressed = $ids[4];
+    $reminders->save($dressed, ['timezone' => 'UTC', 'clothes' => true]);
+    $evening = new DateTimeImmutable('2030-06-15 21:59:00', new DateTimeZone('UTC'));
+    same(true, $reminders->clothesDue($dressed, $evening), 'Roupa: pergunta sem envios anteriores');
+    $gap = App\CMS\ActivityReminders::CLOTHES_GAP_DAYS;
+    $db->runSQL("INSERT INTO lembretes_envios (membro_id, dia, tipo, lugar, criado_em) VALUES (:id, :day, 'clothes', 1, :at)", [
+        'id' => $dressed, 'day' => $evening->modify('-' . ($gap - 1) . ' days')->format('Y-m-d'),
+        'at' => $evening->modify('-' . ($gap - 1) . ' days')->setTime(13, 0)->format('Y-m-d H:i:s')
+    ]);
+    same(false, $reminders->clothesDue($dressed, $evening), 'Roupa: não pergunta antes do intervalo');
+    $db->runSQL("UPDATE lembretes_envios SET criado_em = :at WHERE membro_id = :id AND tipo = 'clothes'", [
+        'id' => $dressed, 'at' => $evening->modify('-' . $gap . ' days')->setTime(13, 0)->format('Y-m-d H:i:s')
+    ]);
+    same(true, $reminders->clothesDue($dressed, $evening), 'Roupa: volta a perguntar ao fim do intervalo');
     $location->setState($b, 1, true, false);
     same(false, $location->state($b)['visible'], 'Invisibilidade remove presença pública');
     (new App\CMS\Safety($db))->block($a, $c);

@@ -9,6 +9,9 @@ use InvalidArgumentException;
 use Throwable;
 
 final class ActivityReminders {
+    // Dias de calendário entre duas perguntas "O que vestes hoje?" (antes eram 2).
+    public const CLOTHES_GAP_DAYS = 4;
+
     public function __construct(private PDO $db, private PushNotification $push) {}
 
     public function preferences(string $member): array {
@@ -56,7 +59,7 @@ final class ActivityReminders {
         $minute = (int) $now->format('G') * 60 + (int) $now->format('i');
         if ($minute < self::scheduledMinute($member, $now->format('Y-m-d')) || $minute >= 22 * 60) return false;
 
-        // Um dia de intervalo pelo calendário local, incluindo mudanças de hora.
+        // Intervalo em dias pelo calendário local, incluindo mudanças de hora.
         // Ignora o envio de hoje: o worker ainda precisa de validar essa push antes de a entregar.
         $midnight = $now->setTime(0, 0)->setTimezone(new DateTimeZone('UTC'));
         $query = $this->db->prepare("SELECT MAX(criado_em) FROM lembretes_envios
@@ -67,7 +70,7 @@ final class ActivityReminders {
         if ($previous) {
             $previousDay = (new DateTimeImmutable($previous, new DateTimeZone('UTC')))
                 ->setTimezone($now->getTimezone())->setTime(0, 0);
-            if ($previousDay->diff($now->setTime(0, 0))->days < 2) return false;
+            if ($previousDay->diff($now->setTime(0, 0))->days < self::CLOTHES_GAP_DAYS) return false;
         }
 
         $query = $this->db->prepare('SELECT roupa_json, atualizada_em FROM membro_hoje WHERE membro_id = :id');
