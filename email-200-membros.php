@@ -6,7 +6,8 @@ declare(strict_types=1);
  *
  *   php email-200-membros.php                  Só conta (não envia nada).
  *   php email-200-membros.php --preview        Grava exemplos HTML em var/email-200-preview/ (não envia).
- *   php email-200-membros.php --teste EMAIL    Envia só para EMAIL as 18 versões (3 línguas × 6 casos).
+ *   php email-200-membros.php --teste EMAIL    Envia só para EMAIL 2 versões (PT: faltam 2 coisas; PT: tudo certo).
+ *   php email-200-membros.php --teste EMAIL todas   Envia só para EMAIL as 18 versões.
  *   php email-200-membros.php --send           Envia aos membros. Pede para escrever ENVIAR antes de começar.
  *
  * Cada membro enviado fica em var/email-200-membros.log; voltar a correr --send salta esses membros.
@@ -258,6 +259,17 @@ if ($mode === '--teste') {
     }
     $email_config['debug'] = 0;
     $mail = new App\Email\Email($email_config);
+    // Por omissão só 2: o caso mais completo (faltam as 2 coisas) e o de quem tem tudo certo.
+    // "todas" envia as 18; também se podem escolher ids separados por vírgulas (nomes em --preview).
+    $pick = (string) ($argv[3] ?? 'teste-pt-falta-sem_push,teste-pt-ok-push');
+    if ($pick !== 'todas') {
+        $wanted = array_map('trim', explode(',', $pick));
+        $samples = array_values(array_filter($samples, fn($s) => in_array($s['id'], $wanted, true)));
+        if (!$samples) {
+            fwrite(STDERR, "Nenhuma versão com esse nome.\n");
+            exit(1);
+        }
+    }
     foreach ($samples as $s) {
         [$subject, $html] = compose($s);
         $label = ['pt' => 'PT', 'en' => 'EN', 'bi' => 'PT+EN'][$s['lang']] . ' · localização ' . $s['loc'] . ' · ' . ($s['push'] ? 'push ok' : 'sem push');
