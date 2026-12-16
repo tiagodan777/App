@@ -27,7 +27,7 @@ if (!in_array($mode, ['', '--preview', '--teste', '--send'], true)) {
 }
 
 const SITE = 'https://margot-app.com';
-// Abre a Margot, que abre logo as definições dela no telemóvel (deep-links.js).
+// Abre a Margot, que verifica a localização e as notificações de uma vez e pede o que falta.
 const SETTINGS_LINK = 'https://go.margot-app.com/login/definicoes';
 const LOG_FILE = __DIR__ . '/var/email-200-membros.log';
 
@@ -97,14 +97,6 @@ function button(string $href, string $label, string $color = '#e11d48', string $
         . '</td></tr></table>';
 }
 
-/** Linha "Depois toca em…" só com o telemóvel da pessoa; sem plataforma conhecida, as duas. */
-function then_tap(string $plat, string $ios, string $android): string {
-    $p = '<p style="margin:0 0 4px;font-size:15px;line-height:1.5;color:#1c1c1e">';
-    if ($plat === 'ios') return $p . $ios . '</p>';
-    if ($plat === 'android') return $p . $android . '</p>';
-    return $p . '<strong>iPhone:</strong> ' . $ios . '</p>' . $p . '<strong>Android:</strong> ' . $android . '</p>';
-}
-
 function step(string $n, string $title, string $status, bool $bad, string $cta, string $why, string $gif): string {
     return '<div style="margin:18px 0;padding:20px;border-radius:20px;background:#ffffff;border:1px solid #ececf0">'
         . '<p style="margin:0 0 6px;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#e11d48">' . $n . '</p>'
@@ -129,7 +121,10 @@ function body(string $lang, array $r): string {
     $firm = ($loc === 'falta' ? 1 : 0) + ($push ? 0 : 1);
     $total = ($loc !== 'ok' ? 1 : 0) + ($push ? 0 : 1);
     $text = '<p style="margin:0 0 14px;font-size:16px;line-height:1.5;color:#1c1c1e">';
-    $settings = $t('Abrir as definições da Margot →', 'Open Margot settings →');
+    $settings = $t('Abrir a Margot e ativar →', 'Open Margot and turn it on →');
+    $after = '<p style="margin:0 0 4px;font-size:15px;line-height:1.5;color:#1c1c1e">'
+        . $t('A Margot verifica <strong>a localização e as notificações</strong> de uma vez e pede-te só o que falta.',
+            'Margot checks <strong>location and notifications</strong> in one go and only asks for what’s missing.') . '</p>';
 
     $html = $text . h($t('Olá ', 'Hi ') . ($r['name'] !== '' ? $r['name'] : ($en ? 'there' : ''))) . ',</p>';
     $html .= '<p style="margin:0 0 6px;font-size:28px;line-height:1.15;font-weight:800;color:#1c1c1e">'
@@ -161,11 +156,7 @@ function body(string $lang, array $r): string {
             $t('Põe a localização em <span style="color:#e11d48">“Sempre”</span>', 'Set location to <span style="color:#e11d48">“Always”</span>'),
             $loc === 'falta' ? $t('Agora: não está em “Sempre”', 'Now: not set to “Always”') : $t('<strong style="font-weight:900;color:#e11d48">Confirma</strong> se está em “Sempre”', '<strong style="font-weight:900;color:#e11d48">Check</strong> it’s set to “Always”'),
             $loc === 'falta',
-            button(SETTINGS_LINK, $settings) . then_tap($plat,
-                $t('Depois toca em <strong>Localização → Sempre</strong> e liga <strong>Localização exata</strong>.',
-                    'Then tap <strong>Location → Always</strong> and turn on <strong>Precise Location</strong>.'),
-                $t('Depois toca em <strong>Autorizações → Localização → Permitir sempre</strong> e liga <strong>Localização exata</strong>.',
-                    'Then tap <strong>Permissions → Location → Allow all the time</strong> and turn on <strong>Use precise location</strong>.')),
+            button(SETTINGS_LINK, $settings) . $after,
             $t('Sem isto, <strong>ficas invisível</strong> quando a app está fechada e assim <strong>ninguém te consegue mandar um Hey ou uma mensagem</strong>, porque não apareces.',
                 'Without it, <strong>you’re invisible</strong> when the app is closed, so <strong>nobody can send you a Hey or a message</strong>, because you don’t show up.'),
             gif('localizacao-sempre-' . ($en ? 'en' : 'pt') . '.gif', $t('Sem “Sempre”, deixas de aparecer a quem está perto', 'Without “Always”, you stop appearing to people nearby')));
@@ -175,11 +166,7 @@ function body(string $lang, array $r): string {
             $t('Liga as <span style="color:#e11d48">notificações</span>', 'Turn on <span style="color:#e11d48">notifications</span>'),
             $t('Agora: desligadas', 'Now: off'),
             true,
-            button(SETTINGS_LINK, $settings) . then_tap($plat,
-                $t('Depois toca em <strong>Notificações → Permitir notificações</strong>.',
-                    'Then tap <strong>Notifications → Allow Notifications</strong>.'),
-                $t('Depois toca em <strong>Notificações</strong> e liga <strong>Todas as notificações da app Margot</strong>.',
-                    'Then tap <strong>Notifications</strong> and turn on <strong>All Margot notifications</strong>.')),
+            button(SETTINGS_LINK, $settings) . $after,
             $t('Sem elas <strong>não sabes</strong> quando alguém te manda um <strong>Hey</strong>, uma <strong>mensagem</strong> ou está <strong>perto de ti</strong>.',
                 'Without them <strong>you won’t know</strong> when someone sends you a <strong>Hey</strong>, a <strong>message</strong>, or is <strong>near you</strong>.'),
             gif('notificacoes-' . ($en ? 'en' : 'pt') . '.gif', $t('Ligar as notificações da Margot', 'Turning on Margot notifications')));
