@@ -369,7 +369,7 @@
   "Pessoas por perto": "People nearby",
   "Mais de 5 pessoas · até 2 avisos por dia": "More than 5 people · up to 2 alerts a day",
   "A roupa de hoje": "Today’s outfit",
-  "Um aviso dia sim, dia não, entre as 12h e as 22h na tua hora local. Se já atualizaste a roupa hoje, não enviamos.": "A reminder every other day, between 12 noon and 10 pm in your local time. If you have already updated your outfit today, we will not send it.",
+  "Um aviso de 4 em 4 dias, entre as 12h e as 22h na tua hora local. Se já atualizaste a roupa hoje, não enviamos.": "A reminder every 4 days, between 12 noon and 10 pm in your local time. If you have already updated your outfit today, we will not send it.",
   "Definições da conta": "Account settings",
   "Ícone de utilizador": "User icon",
   "Informações Pessoais e Permissões": "Personal Information and Permissions",
