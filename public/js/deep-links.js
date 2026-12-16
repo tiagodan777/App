@@ -52,6 +52,11 @@
                     + url.pathname.toLowerCase();
             }
 
+            // Ligação dos emails para o cartão de convite da própria pessoa.
+            if (/^\/login\/convidar\/?$/i.test(url.pathname)) {
+                return 'https://margot-app.com/invite';
+            }
+
             if (
                 url.pathname === '/login' ||
                 url.pathname.indexOf('/login/') === 0
@@ -65,7 +70,35 @@
         return null;
     }
 
+    // Ligação dos emails: go.margot-app.com/login/definicoes abre as definições da Margot no telemóvel.
+    function pedeDefinicoes(urlRecebido) {
+        try {
+            var url = new URL(urlRecebido);
+            return url.protocol === 'https:' &&
+                url.hostname === HOST_DEEP_LINK &&
+                /^\/login\/definicoes\/?$/i.test(url.pathname);
+        } catch (erro) {
+            return false;
+        }
+    }
+
+    function abrirDefinicoes() {
+        window.setTimeout(function () {
+            try {
+                Promise.resolve(window.Capacitor.registerPlugin('BackgroundLocation').openSettings())
+                    .catch(function (erro) { console.error('[Margot Deep Links]', erro); });
+            } catch (erro) {
+                console.error('[Margot Deep Links]', erro);
+            }
+        }, 400);
+    }
+
     function abrirDeepLink(urlRecebido) {
+        if (pedeDefinicoes(urlRecebido)) {
+            abrirDefinicoes();
+            return;
+        }
+
         var destino = obterDestino(urlRecebido);
 
         if (!destino) {

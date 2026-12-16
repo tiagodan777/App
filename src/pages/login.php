@@ -5,6 +5,22 @@ $utilizador = '';
 $mensagemErro = '';
 $emailPendente = false;
 $sucesso = (string) ($_GET['sucesso'] ?? '');
+// Ligação dos emails para abrir as definições: na app é tratada por deep-links.js;
+// aqui só chega quem a abriu no browser.
+if (($id ?? null) === 'convidar') {
+    redirect(DOC_ROOT . 'invite');
+}
+if (($id ?? null) === 'definicoes') {
+    $en = App\CMS\Locale::current() !== 'pt';
+    echo $twig->render('error-page.html', [
+        'page_title' => $en ? 'Open Margot settings' : 'Abrir as definições da Margot',
+        'heading' => $en ? 'Open this link on your phone' : 'Abre esta ligação no telemóvel',
+        'message' => $en
+            ? 'Tap the button in the email on the phone where you have Margot. It opens Margot’s settings so you can set Location to “Always” and turn on notifications.'
+            : 'Toca no botão do email no telemóvel onde tens a Margot. Abre as definições da Margot para pores a Localização em “Sempre” e ligares as notificações.',
+    ]);
+    return;
+}
 if ($session->id !== '') {
     redirect(DOC_ROOT . 'index/');
 }
