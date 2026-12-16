@@ -2061,7 +2061,7 @@
 
         const location = granted(state);
         const always = ios ? auth(state) === 'always' : !backgroundMissing(state);
-        const precise = ios ? state.precise === true : auth(state) === 'precise';
+        const precise = ios ? state.precise === true : state.permission === 'precise';
         const notifyOk = !['granted', ...asking, 'denied'].includes(notification) ||
           (notification === 'granted' && pref('notificacoes') !== false);
 

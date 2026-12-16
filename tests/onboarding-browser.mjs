@@ -627,6 +627,9 @@ const startCheck = async (page) => {
     localStorage.setItem('margot-welcome-v2:' + window.membroId + ':demo', '1');
     localStorage.setItem('margot-welcome-v2:' + window.membroId + ':complete', '1');
   });
+  // Quem já fez o onboarding: recarrega com ele concluído. O pedido da ligação sobrevive à mudança de página.
+  check(await page.evaluate(() => Boolean(localStorage.getItem('margot-verificar-permissoes'))), 'a ligação guarda o pedido');
+  await page.reload();
   await waitTitle(page, 'Falta só isto.');
   equal(await items(page), ['location:ok', 'always:missing', 'precise:ok', 'notifications:ok'], 'a ligação abre a lista');
   check(await page.evaluate(() => !window.calls.includes('openSettings')), 'a ligação já não abre as definições às cegas');
