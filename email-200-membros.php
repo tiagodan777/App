@@ -76,86 +76,112 @@ function recipients(PDO $db): array {
 function h(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
 
 function gif(string $file, string $alt): string {
-    return '<p style="margin:14px 0;text-align:center"><img src="' . SITE . '/imagens/email/' . $file
-        . '" width="280" alt="' . h($alt) . '" style="width:280px;max-width:100%;height:auto;border-radius:18px;border:1px solid #eee"></p>';
+    return '<p style="margin:16px 0;text-align:center"><img src="' . SITE . '/imagens/email/' . $file
+        . '" width="260" alt="' . h($alt) . '" style="width:260px;max-width:100%;height:auto;border-radius:18px;border:1px solid #eee"></p>';
 }
 
-function steps(array $lines): string {
-    $html = '<ul style="margin:8px 0 0;padding-left:20px;color:#333">';
-    foreach ($lines as $line) $html .= '<li style="margin:4px 0">' . $line . '</li>';
-    return $html . '</ul>';
+function how(string $label, array $lines): string {
+    $html = '<p style="margin:14px 0 6px;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8e8e93">' . $label . '</p>';
+    foreach ($lines as [$device, $path]) {
+        $html .= '<p style="margin:0 0 8px;font-size:15px;line-height:1.5;color:#1c1c1e"><strong>' . $device . ':</strong> ' . $path . '</p>';
+    }
+    return $html;
+}
+
+function step(string $n, string $title, string $status, bool $bad, string $why, string $gif, string $how): string {
+    return '<div style="margin:18px 0;padding:20px;border-radius:20px;background:#ffffff;border:1px solid #ececf0">'
+        . '<p style="margin:0 0 6px;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#e11d48">' . $n . '</p>'
+        . '<p style="margin:0 0 10px;font-size:22px;line-height:1.25;font-weight:800;color:#1c1c1e">' . $title . '</p>'
+        . '<p style="margin:0 0 10px;display:inline-block;padding:5px 12px;border-radius:999px;font-size:14px;font-weight:700;'
+            . ($bad ? 'background:#fde8ec;color:#b4123a' : 'background:#eef0f4;color:#3a3a3c') . '">' . $status . '</p>'
+        . '<p style="margin:0;font-size:15px;line-height:1.5;color:#48484a">' . $why . '</p>'
+        . $gif . $how . '</div>';
 }
 
 function body(string $lang, string $name, string $loc, bool $push): string {
     $en = $lang === 'en';
     $t = fn(string $pt, string $english) => $en ? $english : $pt;
     $firm = ($loc === 'falta' ? 1 : 0) + ($push ? 0 : 1);
-    $p = '<p style="margin:0 0 14px;font-size:16px;line-height:1.5;color:#1c1c1e">';
+    $total = ($loc !== 'ok' ? 1 : 0) + ($push ? 0 : 1);
+    $text = '<p style="margin:0 0 14px;font-size:16px;line-height:1.5;color:#1c1c1e">';
 
-    $html = $p . h($t('Olá ', 'Hi ') . ($name !== '' ? $name : ($en ? 'there' : '')) ) . ',</p>';
-    $html .= $p . $t('Já somos <strong>200 pessoas na Margot</strong>! Obrigado por fazeres parte disto desde o início.',
-        'We’re now <strong>200 people on Margot</strong>! Thanks for being part of it from the start.') . '</p>';
+    $html = $text . h($t('Olá ', 'Hi ') . ($name !== '' ? $name : ($en ? 'there' : ''))) . ',</p>';
+    $html .= '<p style="margin:0 0 6px;font-size:28px;line-height:1.15;font-weight:800;color:#1c1c1e">'
+        . $t('Já somos 200 na Margot 🎉', 'We’re 200 on Margot 🎉') . '</p>';
+    $html .= $text . $t('Obrigado por fazeres parte disto desde o início.', 'Thanks for being part of it from the start.') . '</p>';
 
-    if ($firm > 0) {
-        $html .= $p . ($en
-            ? 'We noticed ' . ($firm === 1 ? 'one thing is' : 'two things are') . ' missing on your phone for Margot to work properly.'
-            : 'Reparámos que no teu telemóvel ' . ($firm === 1 ? 'falta uma coisa' : 'faltam duas coisas') . ' para a Margot funcionar como deve ser.') . '</p>';
+    // O que a pessoa tem de fazer, numa frase.
+    $html .= '<div style="margin:20px 0 6px;padding:16px 18px;border-radius:16px;background:' . ($firm ? '#fff1f3' : '#f4f5f7') . '">';
+    if ($firm) {
+        $html .= '<p style="margin:0 0 4px;font-size:17px;line-height:1.4;font-weight:800;color:#1c1c1e">'
+            . $t('A Margot não está a funcionar bem no teu telemóvel.', 'Margot isn’t working properly on your phone.') . '</p>'
+            . '<p style="margin:0;font-size:15px;line-height:1.5;color:#3a3a3c">'
+            . ($en ? 'You need to do <strong>' . ($total === 1 ? '1 thing' : '2 things') . '</strong>. It takes <strong>less than a minute</strong>.'
+                : 'Tens de fazer <strong>' . ($total === 1 ? '1 coisa' : '2 coisas') . '</strong>. Leva <strong>menos de 1 minuto</strong>.') . '</p>';
     } else {
-        $html .= $p . $t('Para a Margot funcionar como deve ser, confirma estes passos no teu telemóvel. Leva 30 segundos.',
-            'For Margot to work properly, please check these steps on your phone. It takes 30 seconds.') . '</p>';
+        $html .= '<p style="margin:0 0 4px;font-size:17px;line-height:1.4;font-weight:800;color:#1c1c1e">'
+            . $t('Confirma 1 coisa no teu telemóvel.', 'Check 1 thing on your phone.') . '</p>'
+            . '<p style="margin:0;font-size:15px;line-height:1.5;color:#3a3a3c">'
+            . $t('Leva <strong>30 segundos</strong>. Se já estiver certo, <strong>não precisas de fazer nada</strong>.',
+                'It takes <strong>30 seconds</strong>. If it’s already set, <strong>you don’t need to do anything</strong>.') . '</p>';
     }
+    $html .= '</div>';
 
-    $section = '<div style="margin:22px 0;padding:18px;border-radius:18px;background:#f6f6f8">';
-    $title = '<p style="margin:0 0 8px;font-size:17px;font-weight:700;color:#1c1c1e">';
-
+    $n = 0;
     if ($loc !== 'ok') {
-        $html .= $section . $title . '📍 ' . $t('Localização em “Sempre”', 'Location set to “Always”') . '</p>';
-        $html .= $p . ($loc === 'falta'
-            ? $t('A tua localização não está em “Sempre”.', 'Your location isn’t set to “Always”.')
-            : $t('Confirma que a tua localização está em “Sempre”.', 'Make sure your location is set to “Always”.')) . ' '
-            . $t('A Margot só te mostra quem está perto, e só te mostra aos outros, se souber onde estás mesmo com a app fechada. Sem isto ficas invisível na maior parte do tempo e perdes quem passa por ti.',
-                'Margot can only show you who’s nearby, and show you to others, if it knows where you are even when the app is closed. Without it you’re invisible most of the time and miss the people who pass by.') . '</p>';
-        $html .= gif('localizacao-sempre-' . ($en ? 'en' : 'pt') . '.gif', $t('Sem “Sempre”, deixas de aparecer a quem está perto', 'Without “Always”, you stop appearing to people nearby'));
-        $html .= steps([
-            $t('iPhone: Definições → Margot → Localização → <strong>Sempre</strong> e <strong>Localização exata</strong> ligada',
-                'iPhone: Settings → Margot → Location → <strong>Always</strong>, with <strong>Precise Location</strong> on'),
-            $t('Android: Definições → Apps → Margot → Permissões → Localização → <strong>Permitir sempre</strong>',
-                'Android: Settings → Apps → Margot → Permissions → Location → <strong>Allow all the time</strong>'),
-        ]) . '</div>';
+        $html .= step($t('Passo ', 'Step ') . ++$n,
+            $t('Põe a localização em <span style="color:#e11d48">“Sempre”</span>', 'Set location to <span style="color:#e11d48">“Always”</span>'),
+            $loc === 'falta' ? $t('Agora: não está em “Sempre”', 'Now: not set to “Always”') : $t('Confirma se está em “Sempre”', 'Check it’s set to “Always”'),
+            $loc === 'falta',
+            $t('Sem isto, <strong>ficas invisível</strong> quando a app está fechada e <strong>perdes quem passa por ti</strong>.',
+                'Without it, <strong>you’re invisible</strong> when the app is closed and <strong>miss the people who pass by</strong>.'),
+            gif('localizacao-sempre-' . ($en ? 'en' : 'pt') . '.gif', $t('Sem “Sempre”, deixas de aparecer a quem está perto', 'Without “Always”, you stop appearing to people nearby')),
+            how($t('Como fazer', 'How to'), [
+                ['iPhone', $t('Definições → Margot → Localização → <strong>Sempre</strong> e liga <strong>Localização exata</strong>',
+                    'Settings → Margot → Location → <strong>Always</strong> and turn on <strong>Precise Location</strong>')],
+                ['Android', $t('Definições → Apps → Margot → Permissões → Localização → <strong>Permitir sempre</strong>',
+                    'Settings → Apps → Margot → Permissions → Location → <strong>Allow all the time</strong>')],
+            ]));
     }
-
     if (!$push) {
-        $html .= $section . $title . '🔔 ' . $t('Notificações', 'Notifications') . '</p>';
-        $html .= $p . $t('As tuas notificações da Margot estão desligadas. Sem elas não sabes quando alguém te manda um Hey, uma mensagem ou está perto de ti.',
-            'Your Margot notifications are off. Without them you won’t know when someone sends you a Hey, a message, or is near you.') . '</p>';
-        $html .= gif('notificacoes-' . ($en ? 'en' : 'pt') . '.gif', $t('Ligar as notificações da Margot', 'Turning on Margot notifications'));
-        $html .= steps([
-            $t('iPhone: Definições → Margot → Notificações → <strong>Permitir notificações</strong>',
-                'iPhone: Settings → Margot → Notifications → <strong>Allow Notifications</strong>'),
-            $t('Android: Definições → Apps → Margot → Notificações → <strong>Ativar</strong>',
-                'Android: Settings → Apps → Margot → Notifications → <strong>On</strong>'),
-        ]) . '</div>';
+        $html .= step($t('Passo ', 'Step ') . ++$n,
+            $t('Liga as <span style="color:#e11d48">notificações</span>', 'Turn on <span style="color:#e11d48">notifications</span>'),
+            $t('Agora: desligadas', 'Now: off'),
+            true,
+            $t('Sem elas <strong>não sabes</strong> quando alguém te manda um <strong>Hey</strong>, uma <strong>mensagem</strong> ou está <strong>perto de ti</strong>.',
+                'Without them <strong>you won’t know</strong> when someone sends you a <strong>Hey</strong>, a <strong>message</strong>, or is <strong>near you</strong>.'),
+            gif('notificacoes-' . ($en ? 'en' : 'pt') . '.gif', $t('Ligar as notificações da Margot', 'Turning on Margot notifications')),
+            how($t('Como fazer', 'How to'), [
+                ['iPhone', $t('Definições → Margot → Notificações → <strong>Permitir notificações</strong>',
+                    'Settings → Margot → Notifications → <strong>Allow Notifications</strong>')],
+                ['Android', $t('Definições → Apps → Margot → Notificações → <strong>Ativar</strong>',
+                    'Settings → Apps → Margot → Notifications → <strong>On</strong>')],
+            ]));
     }
 
-    if ($firm === 0) {
-        $html .= $p . $t('Se já estiver tudo certo, ótimo: não precisas de fazer nada.', 'If everything is already set, great: you don’t need to do anything.') . '</p>';
-    }
-
-    $html .= $p . '<span style="color:#6b6b70">' . $t('A tua localização exata nunca é mostrada a ninguém. Os outros só sabem que estás por perto, e podes ficar invisível quando quiseres.',
-        'Your exact location is never shown to anyone. Others only know you’re nearby, and you can go invisible whenever you want.') . '</span></p>';
-
-    $html .= $p . $t('<strong>Quantos mais formos, mais gente vais encontrar.</strong> Na Margot, vai ao teu perfil → <strong>Editar</strong> → <strong>Convidar para a Margot</strong>. Lá tens o teu cartão de convite para partilhar no Instagram, no WhatsApp, por mensagem ou no TikTok.',
-        '<strong>The more of us there are, the more people you’ll meet.</strong> In Margot, go to your profile → <strong>Edit</strong> → <strong>Invite to Margot</strong>. There you’ll find your invite card to share on Instagram, WhatsApp, Messages or TikTok.') . '</p>';
+    // Convite.
+    $html .= '<div style="margin:30px 0 18px;padding:22px 20px;border-radius:20px;background:#e11d48;color:#ffffff">'
+        . '<p style="margin:0 0 8px;font-size:24px;line-height:1.2;font-weight:800;color:#ffffff">' . $t('Traz os teus amigos.', 'Bring your friends.') . '</p>'
+        . '<p style="margin:0 0 12px;font-size:16px;line-height:1.5;color:#ffffff">'
+        . $t('Quantos mais formos, <strong>mais gente vais encontrar</strong>.', 'The more of us there are, <strong>the more people you’ll meet</strong>.') . '</p>'
+        . '<p style="margin:0;font-size:16px;line-height:1.5;color:#ffffff">' . $t('Na Margot:', 'In Margot:') . ' <strong>'
+        . $t('Perfil → Editar → Convidar para a Margot', 'Profile → Edit → Invite to Margot') . '</strong></p></div>';
     $html .= gif('partilhar-margot.gif', $t('Perfil → Editar → Convidar para a Margot', 'Profile → Edit → Invite to Margot'));
+    $html .= $text . $t('Partilha o teu cartão de convite no <strong>Instagram</strong>, no <strong>WhatsApp</strong>, por <strong>mensagem</strong> ou no <strong>TikTok</strong>.',
+        'Share your invite card on <strong>Instagram</strong>, <strong>WhatsApp</strong>, <strong>Messages</strong> or <strong>TikTok</strong>.') . '</p>';
 
-    $html .= $p . $t('Até já,<br>Tiago, da Margot', 'See you soon,<br>Tiago, from Margot') . '</p>';
+    $html .= $text . $t('Até já,<br><strong>Tiago</strong>, da Margot', 'See you soon,<br><strong>Tiago</strong>, from Margot') . '</p>';
+    $html .= '<p style="margin:22px 0 0;font-size:13px;line-height:1.5;color:#8e8e93">'
+        . $t('A tua localização exata nunca é mostrada a ninguém. Os outros só sabem que estás por perto, e podes ficar invisível quando quiseres.',
+            'Your exact location is never shown to anyone. Others only know you’re nearby, and you can go invisible whenever you want.') . '</p>';
     return $html;
 }
 
 function compose(array $r): array {
     $firm = $r['loc'] === 'falta' || !$r['push'];
-    $subjectPt = $firm ? 'Já somos 200 na Margot 🎉 (e falta-te um passo)' : 'Já somos 200 na Margot 🎉 Confirma isto em 30 segundos';
-    $subjectEn = $firm ? 'We’re 200 on Margot 🎉 (one step left)' : 'We’re 200 on Margot 🎉 Check this in 30 seconds';
+    $total = ($r['loc'] !== 'ok' ? 1 : 0) + ($r['push'] ? 0 : 1);
+    $subjectPt = $firm ? 'Já somos 200 na Margot 🎉 ' . ($total === 1 ? 'Falta-te 1 passo' : 'Faltam-te 2 passos') : 'Já somos 200 na Margot 🎉 Confirma isto em 30 segundos';
+    $subjectEn = $firm ? 'We’re 200 on Margot 🎉 ' . ($total === 1 ? '1 step left' : '2 steps left') : 'We’re 200 on Margot 🎉 Check this in 30 seconds';
     $wrap = fn(string $inner) => '<div style="max-width:520px;margin:0 auto;padding:8px 4px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">' . $inner . '</div>';
 
     if ($r['lang'] === 'en') return [$subjectEn, $wrap(body('en', $r['name'], $r['loc'], $r['push']))];
