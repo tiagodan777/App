@@ -338,6 +338,16 @@
     @keyframes stepin{from{opacity:0;transform:translateX(-30px) scale(.94);}}
     @keyframes glowstep{0%,18%,100%{translate:0 0;}6%{translate:6px 0;}}
     .steps-scene{display:grid;place-items:center;height:auto;min-height:220px;}
+    .checklist{list-style:none;margin:0;padding:0;display:grid;gap:9px;width:min(86vw,330px);}
+    .checklist li{display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:18px;background:#fff;box-shadow:0 12px 24px -18px #2a141f66,0 0 0 1px #00000008;font-size:16px;font-weight:650;color:#241d23;animation:stepin .6s cubic-bezier(.2,1.25,.3,1) both;}
+    .checklist li b{display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:#e3f5ea;color:#1d8a4b;font-size:15px;}
+    .checklist li small{margin-left:auto;font-size:13px;font-weight:650;color:#1d8a4b;white-space:nowrap;}
+    .checklist li.missing{box-shadow:0 12px 24px -18px #2a141f66,0 0 0 2px #e1234633;}
+    .checklist li.missing b{background:#ffe4e9;color:var(--red);}
+    .checklist li.missing small{color:var(--red);}
+    .checklist li:nth-child(2){animation-delay:.08s;}
+    .checklist li:nth-child(3){animation-delay:.16s;}
+    .checklist li:nth-child(4){animation-delay:.24s;}
     @media (prefers-reduced-motion:reduce){
       .opt.pick{background:#ffe6eb;color:var(--red);font-weight:700;}
       .opt.pick i{border-color:var(--red);box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 9px var(--red);}
@@ -577,6 +587,27 @@
         break;
       }
 
+      case 'checklist': {
+        scene.classList.add('steps-scene');
+        const list = document.createElement('ul');
+        list.className = 'checklist';
+
+        (data.items || []).forEach((entry) => {
+          const item = document.createElement('li');
+          const mark = document.createElement('b');
+          const state = document.createElement('small');
+          item.className = entry.ok ? 'ok' : 'missing';
+          item.dataset.item = entry.key;
+          mark.textContent = entry.ok ? '✓' : '!';
+          state.textContent = entry.ok ? text('Ativo', 'On') : text('Falta', 'Missing');
+          item.append(mark, document.createTextNode(entry.label), state);
+          list.append(item);
+        });
+
+        scene.append(list);
+        break;
+      }
+
       case 'ok':
         scene.append(burst(true));
         break;
@@ -709,8 +740,15 @@
     force = false,
     preview = false,
     platform,
-    tutorial = true
+    tutorial = true,
+    check = false
   } = {}) {
+    // check: aberto pela ligação do email. Mostra logo o que está ativo e o que falta, e resolve.
+    if (check) {
+      force = true;
+      tutorial = false;
+    }
+
     const id = member();
     if (!id || !home()) return false;
 
@@ -2002,6 +2040,168 @@
       });
 
       await visible();
+    }
+
+    // Ligação do email: uma lista com o que está ativo e o que falta. O botão faz o passo seguinte:
+    // o pedido do próprio telemóvel enquanto ainda pode aparecer, senão as Definições da Margot.
+    // Ao voltar, a lista é logo atualizada, para a pessoa saber se ficou mesmo tudo certo.
+    async function review() {
+      const push = window.MargotPushNotifications;
+      const asking = ['prompt', 'prompt-with-rationale'];
+
+      for (let round = 0; ; round++) {
+        state = await status();
+        valid();
+
+        const notification = preview
+          ? simulated.notification || 'granted'
+          : await push?.permissionState?.();
+
+        valid();
+
+        const location = granted(state);
+        const always = ios ? auth(state) === 'always' : !backgroundMissing(state);
+        const precise = ios ? state.precise === true : auth(state) === 'precise';
+        const notifyOk = !['granted', ...asking, 'denied'].includes(notification) ||
+          (notification === 'granted' && pref('notificacoes') !== false);
+
+        const items = [
+          { key: 'location', ok: location && pref('localizacao') !== false, label: text('Localização', 'Location') },
+          { key: 'always', ok: location && always, label: ios ? text('Localização «Sempre»', 'Location “Always”') : text('Permitir sempre', 'Allow all the time') },
+          { key: 'precise', ok: location && precise, label: ios ? text('Localização exata', 'Precise Location') : text('Localização exata', 'Precise location') },
+          { key: 'notifications', ok: notifyOk, label: text('Notificações', 'Notifications') }
+        ];
+
+        const missing = new Set(items.filter((item) => !item.ok).map((item) => item.key));
+
+        if (!missing.size) {
+          haptic('heySent', preview);
+          screen(
+            'paper',
+            text('Está tudo pronto.', 'You’re all set.'),
+            text(
+              'A Margot funciona mesmo com o telemóvel no bolso, e vais saber logo quando alguém te diz olá.',
+              'Margot works even with your phone in your pocket, and you’ll know right away when someone says hello.'
+            ),
+            { scene: 'checklist', data: { items }, label: text('A tua Margot', 'Your Margot') }
+          );
+          await choose([['finish', text('Entrar na Margot', 'Enter Margot')]]);
+          return;
+        }
+
+        // O que o próprio telemóvel ainda deixa pedir, por ordem; o resto só nas Definições.
+        const servicesOff = state.services_enabled === false;
+        const action =
+          !location && pending(state) && !servicesOff ? 'location'
+            : location && ios && !always && state.always_requested !== true ? 'always'
+              : location && !ios && !always ? 'background'
+                : asking.includes(notification) ? 'notifications'
+                  : 'settings';
+
+        const where = [];
+
+        if (action === 'settings') {
+          if (servicesOff) {
+            where.push(ios
+              ? text('Em Privacidade e segurança → Serviços de localização, liga a localização.', 'In Privacy & Security → Location Services, turn location on.')
+              : text('Liga «Usar localização».', 'Turn on “Use location”.'));
+          } else if (missing.has('location') || missing.has('always') || missing.has('precise')) {
+            const parts = [];
+            if (missing.has('location') || missing.has('always')) {
+              parts.push(ios ? text('escolhe «Sempre»', 'choose “Always”') : text('escolhe «Permitir sempre»', 'choose “Allow all the time”'));
+            }
+            if (missing.has('precise')) {
+              parts.push(ios ? text('liga «Localização exata»', 'turn on “Precise Location”') : text('liga «Usar localização exata»', 'turn on “Use precise location”'));
+            }
+            where.push((ios
+              ? text('Toca em Localização, ', 'Tap Location, ')
+              : text('Toca em Permissões → Localização, ', 'Tap Permissions → Location, ')) + parts.join(text(' e ', ' and ')) + '.');
+          }
+          if (missing.has('notifications') && notification === 'denied' && !servicesOff) {
+            where.push(ios
+              ? text('Toca em Notificações e liga «Permitir notificações».', 'Tap Notifications and turn on “Allow Notifications”.')
+              : text('Toca em Notificações e liga «Todas as notificações da Margot».', 'Tap Notifications and turn on “All Margot notifications”.'));
+          }
+          where.push(text('Depois volta à Margot.', 'Then come back to Margot.'));
+        }
+
+        const hints = {
+          location: ios
+            ? text('No alerta, toca em «Permitir durante a utilização da app».', 'In the alert, tap “Allow While Using App”.')
+            : text('No alerta, escolhe «Exata» e depois «Durante a utilização da app».', 'In the alert, choose “Precise”, then “While using the app”.'),
+          always: text('No alerta, toca em «Mudar para Permitir sempre».', 'In the alert, tap “Change to Always Allow”.'),
+          background: text('Escolhe «Permitir sempre» e volta à Margot.', 'Choose “Allow all the time” and come back to Margot.'),
+          notifications: text('No alerta, toca em «Permitir».', 'In the alert, tap “Allow”.'),
+          settings: where.join(' ')
+        };
+
+        const buttons = {
+          location: text('Ativar localização', 'Turn on location'),
+          always: text('Ativar «Sempre»', 'Turn on “Always”'),
+          background: text('Ativar «Permitir sempre»', 'Turn on “Allow all the time”'),
+          notifications: text('Ativar notificações', 'Turn on notifications'),
+          settings: text('Abrir as definições', 'Open settings')
+        };
+
+        screen(
+          'paper',
+          round ? text('Ainda falta isto.', 'This is still missing.') : text('Falta só isto.', 'Just this left.'),
+          text(
+            'Com tudo ativo, continuas visível e recebes os olás de quem passa por ti, mesmo com a Margot fechada.',
+            'With everything on, you stay visible and get hellos from people passing by, even with Margot closed.'
+          ),
+          {
+            scene: 'checklist',
+            data: { items },
+            label: text('A tua Margot', 'Your Margot'),
+            hint: hints[action]
+          }
+        );
+
+        const choice = await choose([
+          ['fix', buttons[action]],
+          ['later', text('Agora não', 'Not now'), true]
+        ]);
+
+        if (choice !== 'fix') return;
+
+        // Quem desligou só dentro da Margot volta a ligar aqui, sem sair da app.
+        if (location && pref('localizacao') === false && !preview) {
+          window.MargotPreferencias?.definir('localizacao', true);
+        }
+
+        if (notification === 'granted' && pref('notificacoes') === false && !preview) {
+          window.MargotPreferencias?.definir('notificacoes', true);
+          push?.register?.().catch?.(() => {});
+        }
+
+        if (action === 'location') {
+          await requestLocation(false);
+          if (granted(await status()) && !preview) window.MargotPreferencias?.definir('localizacao', true);
+        } else if (action === 'always') {
+          await requestLocation(true);
+        } else if (action === 'background') {
+          await requestBackground();
+        } else if (action === 'notifications') {
+          const value = preview ? 'granted' : await push.requestPermission();
+          if (preview) simulated.notification = value;
+          if (!preview && ['granted', 'denied'].includes(value)) {
+            window.MargotPreferencias?.definir('notificacoes', value === 'granted');
+            try {
+              localStorage.setItem('margot-notification-intro-v2', value);
+            } catch (_) {}
+          }
+        } else if (!preview) {
+          await bg.openSettings();
+          // Espera que a pessoa vá às Definições e volte; se não chegar a sair, segue na mesma.
+          const left = Date.now();
+          while (!document.hidden && Date.now() - left < 2500) await wait(150);
+        }
+
+        await visible();
+        // A mesma pausa curta dos outros resultados, para se perceber o que mudou.
+        await wait(900);
+      }
     }
 
     root.addEventListener('submit', (event) => {
