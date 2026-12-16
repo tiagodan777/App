@@ -134,9 +134,8 @@ body .mini-menu-perfil:focus-visible > img { outline: 2px solid #7657ff; outline
 }
 #menuPrincipal > nav > ul[data-menu-motion] > li {
     position: relative;
-    z-index: 3;
+    z-index: 1;
 }
-/* A bolha do separador escolhido: em repouso é uma pastilha discreta; ao deslizar vira uma lente. */
 #menuPrincipal > nav > ul[data-menu-motion]::before {
     content: '';
     position: absolute;
@@ -145,62 +144,23 @@ body .mini-menu-perfil:focus-visible > img { outline: 2px solid #7657ff; outline
     top: 50%;
     width: var(--menu-choice-width, 0px);
     height: var(--menu-choice-height, 40px);
-    border-radius: 999px;
-    background-color: rgba(120,120,128,.16);
-    box-shadow: inset 0 0 0 1px rgba(255,255,255,0);
-    transform: translate(var(--menu-choice-x, 0px), -50%) scale(var(--menu-bubble-sx, 1), var(--menu-bubble-sy, 1));
+    border-radius: 35px;
+    background: rgba(255,255,255,.5);
+    transform: translate(var(--menu-choice-x, 0px), -50%);
     opacity: 0;
-    z-index: 1;
+    z-index: 0;
 }
 #menuPrincipal > nav > ul[data-menu-ready='true']::before {
     opacity: 1;
-    transition:
-        transform 380ms cubic-bezier(.3,1.3,.45,1),
-        width 240ms ease,
-        background-color 200ms ease,
-        box-shadow 200ms ease;
+    transition: transform 340ms cubic-bezier(.22,1.18,.32,1), width 240ms ease;
 }
-/* A deslizar: lente quase transparente, maior do que a barra, com aro de luz. Segue o dedo sem atraso. */
-#menuPrincipal > nav > ul[data-menu-dragging='true']::before {
-    --menu-bubble-sx: 1.22;
-    --menu-bubble-sy: 1.42;
-    opacity: 1;
-    transition: width 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
-    background-color: rgba(255,255,255,.06);
-    box-shadow:
-        inset 0 0 0 .75px rgba(255,255,255,.75),
-        inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.95),
-        inset -1.5px -1.5px 0 -.5px rgba(255,255,255,.7),
-        inset 0 0 8px 1px rgba(255,255,255,.35),
-        0 6px 16px rgba(0,0,0,.16);
-}
-#menuPrincipal > nav > ul[data-menu-motion] > li > a > img {
-    transition: transform 260ms cubic-bezier(.3,1.4,.45,1);
-}
-#menuPrincipal > nav > ul[data-menu-dragging='true'] > li > a.menu-sob-bolha > img { transform: scale(1.22); }
 #menuPrincipal > nav > ul[data-menu-ready='true'] > li > a.active { background: transparent; }
 #menuPrincipal > nav > ul[data-menu-motion] img,
 #menuPrincipal > nav > ul[data-menu-motion] svg { transform-origin: center; }
 #menuPrincipal [data-menu-motion] #alternar-invisivel:active { transform: none; }
 @media (prefers-color-scheme: dark) {
-    #menuPrincipal > nav > ul[data-menu-motion]::before { background-color: rgba(255,255,255,.14); }
-    #menuPrincipal > nav > ul[data-menu-dragging='true']::before {
-        background-color: rgba(255,255,255,.04);
-        box-shadow:
-            inset 0 0 0 .75px rgba(255,255,255,.35),
-            inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.6),
-            inset -1.5px -1.5px 0 -.5px rgba(255,255,255,.3),
-            inset 0 0 8px 1px rgba(255,255,255,.12),
-            0 6px 16px rgba(0,0,0,.5);
-    }
-}
-@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    #menuPrincipal > nav > ul[data-menu-dragging='true']::before { background-color: rgba(118,87,255,.14); }
+    #menuPrincipal > nav > ul[data-menu-motion]::before { background: #ffffff16; }
 }
 @media (prefers-reduced-motion: reduce) {
-    #menuPrincipal > nav > ul[data-menu-ready='true']::before,
-    #menuPrincipal > nav > ul[data-menu-dragging='true']::before,
-    #menuPrincipal > nav > ul[data-menu-motion] > li > a > img { transition: none; }
-    #menuPrincipal > nav > ul[data-menu-dragging='true']::before { --menu-bubble-sx: 1; --menu-bubble-sy: 1; }
-    #menuPrincipal > nav > ul[data-menu-dragging='true'] > li > a.menu-sob-bolha > img { transform: none; }
+    #menuPrincipal > nav > ul[data-menu-ready='true']::before { transition: none; }
 }
