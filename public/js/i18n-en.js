@@ -247,6 +247,7 @@
   "Mensagens": "Messages",
   "Perfil": "Profile",
   "Ficar invisível": "Go invisible",
+  "Invisível": "Invisible",
   "Modo invisível desativado": "Invisible mode off",
   "Abrir Heys": "Open Heys",
   "0 Heys por ler": "0 unread Heys",

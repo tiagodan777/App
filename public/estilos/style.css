@@ -2,7 +2,7 @@
 
 :root {
     --menu-principal-bottom: max(18px, env(safe-area-inset-bottom, 0px));
-    --menu-principal-height: 56px;
+    --menu-principal-height: 62px;
     --margot-fundo: #f8f8f7;
     --margot-preto: #17171b;
     --margot-vermelho: #e12346;
@@ -321,31 +321,72 @@ body.margot-mini-menu-aberto #menuPrincipal {
     align-items: center;
 }
 
+/*
+ * Liquid Glass (como nos separadores do iOS 26): vidro quase sem tinta,
+ * aro fino de luz e um lábio claro por dentro da borda de cima.
+ */
 #menuPrincipal > nav > ul {
+    position: relative;
     width: 95% !important;
     height: 100% !important;
     min-height: 100% !important;
     max-height: 100% !important;
     margin: 0 !important;
-    padding: 8px 10px;
+    padding: 0 6px;
     list-style: none;
-    border: 1px solid rgba(255, 255, 255, 0.28);
-    border-radius: 35px;
-    background-color: rgba(0, 0, 0, 0.1);
-    -webkit-backdrop-filter: blur(2px);
-    backdrop-filter: blur(2px);
+    border: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.18);
+    -webkit-backdrop-filter: blur(8px) saturate(1.8) brightness(1.04);
+    backdrop-filter: blur(8px) saturate(1.8) brightness(1.04);
     box-shadow:
-        0 6px 24px rgba(0, 0, 0, 0.08),
-        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        inset 0 0 0 0.5px rgba(255, 255, 255, 0.75),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.9),
+        inset 0 -1px 1px rgba(255, 255, 255, 0.4),
+        0 0 0 0.5px rgba(0, 0, 0, 0.06),
+        0 8px 24px rgba(0, 0, 0, 0.12);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
     display: flex;
     flex-flow: row nowrap;
     justify-content: space-between;
     align-items: center;
-    gap: 4px;
+    gap: 0;
+}
+
+#menuPrincipal > nav > ul::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    right: 14px;
+    left: 14px;
+    height: 9px;
+    border-radius: 999px;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0));
+}
+
+/* Sem desfoque, ou com «reduzir transparência», a barra fica quase opaca. */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    #menuPrincipal > nav > ul {
+        background: rgba(250, 250, 250, 0.96);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    #menuPrincipal > nav > ul {
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        background: rgba(250, 250, 250, 0.96);
+    }
 }
 
 #menuPrincipal > nav > ul > li {
+    position: relative;
+    z-index: 2;
     min-width: 0;
+    height: 100%;
     flex: 1 1 0;
     display: flex;
     flex-flow: row nowrap;
@@ -358,37 +399,64 @@ body.margot-mini-menu-aberto #menuPrincipal {
     position: relative;
     width: 100%;
     min-width: 0;
-    height: 40px;
+    height: 50px;
     margin: 0;
-    padding: 7px 0;
+    padding: 0;
     border: 0;
-    border-radius: 35px;
+    border-radius: 999px;
     background: transparent;
-    color: #000000;
+    color: #111111;
     text-decoration: none;
     cursor: pointer;
-    touch-action: manipulation;
+    touch-action: none;
     -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-drag: none;
     display: flex;
+    flex-direction: column;
     justify-content: center;
     align-items: center;
+    gap: 2px;
 }
 
+#menuPrincipal > nav > ul > li > a[aria-current="page"],
 #menuPrincipal > nav > ul > li > a.active {
-    background-color: rgba(255, 255, 255, 0.5);
+    color: #7657ff;
 }
 
 #menuPrincipal > nav > ul > li > a:focus-visible,
 #menuPrincipal .menu-principal-botao:focus-visible {
-    outline: 2px solid rgba(0, 100, 255, 0.75);
-    outline-offset: 2px;
+    outline: 2px solid rgba(118, 87, 255, 0.8);
+    outline-offset: -3px;
 }
 
-#menuPrincipal > nav > ul > li > a > img {
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
+/* O PNG serve de máscara: o ícone toma a cor do texto (roxo quando escolhido). */
+#menuPrincipal > nav > ul > li > a > img,
+#menuPrincipal .menu-lente img.menu-icone {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
     object-fit: contain;
+}
+
+#menuPrincipal img.menu-icone {
+    object-position: -9999px 0;
+    background-color: currentColor;
+    -webkit-mask: var(--menu-icone) center / contain no-repeat;
+    mask: var(--menu-icone) center / contain no-repeat;
+}
+
+#menuPrincipal .menu-rotulo {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 12px;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
 }
 
 /* MODO INVISÍVEL */
@@ -420,6 +488,16 @@ body.margot-mini-menu-aberto #menuPrincipal {
 
 .menu-invisivel-imagem-invisivel {
     display: none;
+}
+
+#menuPrincipal .menu-invisivel-imagem {
+    width: 24px;
+    height: 24px;
+}
+
+/* O nome «Invisível» já está no botão; o modo ativo não o repete. */
+html #menuPrincipal #alternar-invisivel::after {
+    content: none !important;
 }
 
 #alternar-invisivel[data-invisivel='true'] .menu-invisivel-imagem-visivel,
