@@ -245,192 +245,205 @@
     }
 })(window, document);
 
-/*
- * Menu principal em Liquid Glass.
- * Em repouso, uma pastilha marca o separador escolhido. Ao premir aparece uma lente
- * de vidro que amplia os ícones; a deslizar, segue o dedo, vibra em cada separador
- * e só navega ao largar. Um toque simples continua a ser o clique normal do link.
- */
+/* Movimento visual do menu principal. Não altera cliques, navegação ou hápticas. */
 (() => {
     'use strict';
     if (window.MargotMenuMotion) return;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    let bar = null, lens = null, copy = null, observer = null, resize = null;
-    let frame = 0, copyFrame = 0, collapseTimer = 0, motionUntil = 0;
-    let touch = null, swallowClickUntil = 0, dispatching = false;
+    const animations = new Map();
+    let bar = null, selected = null, press = null, frame = 0, motionUntil = 0;
+    let drag = null, swallowClickUntil = 0, dispatching = false;
+    const buttons = '#menuPrincipal a[href], #menuPrincipal .menu-principal-botao';
+    const control = target => target?.closest?.(buttons);
 
-    const items = () => Array.from(bar?.children || []).filter(item => item !== lens);
-    const tabs = () => Array.from(bar?.querySelectorAll(':scope > li > a[href]') || []);
-    const current = () => bar?.querySelector(':scope > li > a[aria-current="page"], :scope > li > a.active') || null;
-    const center = element => element.offsetLeft + element.offsetWidth / 2;
-    // offsetLeft do <a> é relativo ao <li>; tudo aqui está em coordenadas da barra.
-    const tabCenter = link => link.parentElement.offsetLeft + center(link);
-    const set = (name, value) => bar.style.setProperty(name, value);
-    const haptic = () => { try { window.MargotHaptics?.feedback?.('interaction'); } catch (_) {} };
+    function animate(element, frames, duration, hold = false) {
+        if (!element?.animate || reduced.matches) return;
+        animations.get(element)?.cancel();
+        const animation = element.animate(frames, {
+            duration, easing: 'cubic-bezier(.2,.7,.25,1)', fill: hold ? 'forwards' : 'none'
+        });
+        animations.set(element, animation);
+        motionUntil = performance.now() + duration;
+        animation.finished.then(() => {
+            if (!hold && animations.get(element) === animation) animations.delete(element);
+        }).catch(() => {});
+    }
+
+    function icon(button) {
+        return Array.from(button?.children || []).find(el =>
+            el.matches('img, svg') && getComputedStyle(el).display !== 'none'
+        );
+    }
 
     function updateSelection() {
         frame = 0;
-        if (!bar) return;
-        const link = current();
-        if (!link || !link.offsetWidth) {
+        if (!bar || drag?.active) return;
+        const button = bar.querySelector('a[aria-current="page"], a.active');
+        if (!button) {
+            selected = null;
             bar.dataset.menuReady = 'false';
             return;
         }
-        const inset = Math.min(4, link.offsetWidth / 10);
-        set('--menu-choice-x', (link.parentElement.offsetLeft + link.offsetLeft + inset) + 'px');
-        set('--menu-choice-width', (link.offsetWidth - inset * 2) + 'px');
-        set('--menu-choice-height', link.offsetHeight + 'px');
+        if (!button.offsetWidth || !bar.offsetWidth) return;
+        // offsetLeft/offsetWidth não incluem a escala animada da barra.
+        let x = 0, node = button;
+        while (node && node !== bar) { x += node.offsetLeft; node = node.offsetParent; }
+        if (node !== bar) return;
+        bar.style.setProperty('--menu-choice-x', x + 'px');
+        bar.style.setProperty('--menu-choice-width', button.offsetWidth + 'px');
+        bar.style.setProperty('--menu-choice-height', button.offsetHeight + 'px');
+        if (selected && selected !== button) motionUntil = performance.now() + 340;
+        selected = button;
         bar.dataset.menuReady = 'true';
     }
+
     function schedule() {
         if (!frame) frame = requestAnimationFrame(updateSelection);
     }
 
-    // A lente mostra uma cópia da barra, ampliada e pintada; sem ids nem foco.
-    function buildCopy() {
-        copyFrame = 0;
-        if (!bar || !copy) return;
-        const clones = items().map(source => {
-            const clone = source.cloneNode(true);
-            const sourceImages = source.querySelectorAll('img');
-            clone.querySelectorAll('img').forEach((image, index) => {
-                const original = sourceImages[index];
-                if (original && getComputedStyle(original).display === 'none') return image.remove();
-                if (!image.classList.contains('menu-icone')) {
-                    image.classList.add('menu-icone');
-                    image.style.setProperty('--menu-icone', `url("${image.src}")`);
-                }
-            });
-            clone.querySelectorAll('.texto-apenas-leitor').forEach(element => element.remove());
-            [clone, ...clone.querySelectorAll('*')].forEach(element => {
-                element.removeAttribute('id');
-                element.removeAttribute('aria-current');
-                element.removeAttribute('aria-label');
-                element.removeAttribute('aria-pressed');
-                element.removeAttribute('title');
-                if (element.matches('a, button')) element.tabIndex = -1;
-            });
-            return clone;
-        });
-        copy.replaceChildren(...clones);
-    }
-    function scheduleCopy() {
-        if (!copyFrame) copyFrame = requestAnimationFrame(buildCopy);
+    function release(cancelled = false, keyboard = false) {
+        if (!press) return;
+        const current = press;
+        press = null;
+        const barStart = getComputedStyle(bar).transform;
+        const image = current.image;
+        const imageStart = image ? getComputedStyle(image).transform : 'none';
+        animations.get(bar)?.cancel();
+        if (image) animations.get(image)?.cancel();
+        if (reduced.matches) return;
+        if (cancelled) {
+            animate(bar, [{ transform: barStart }, { transform: 'none' }], 130);
+            animate(image, [{ transform: imageStart }, { transform: 'none' }], 130);
+            return;
+        }
+        const side = current.side;
+        if (keyboard) {
+            animate(bar, [
+                { transform: barStart, offset: 0 },
+                { transform: 'scale(1.018,1.045)', offset: .25 },
+                { transform: 'scale(1.006,.985)', offset: .62 },
+                { transform: 'none', offset: 1 }
+            ], 360);
+            animate(image, [
+                { transform: imageStart, offset: 0 },
+                { transform: 'translateY(-1px) scale(1.12)', offset: .25 },
+                { transform: 'scale(.97)', offset: .62 },
+                { transform: 'none', offset: 1 }
+            ], 360);
+            return;
+        }
+        animate(bar, [
+            { transform: barStart, offset: 0 },
+            { transform: `translateX(${side * -.45}px) scale(1.006,.985)`, offset: .38 },
+            { transform: `translateX(${side * .2}px) scale(1.002,1.009)`, offset: .68 },
+            { transform: 'none', offset: 1 }
+        ], 360);
+        animate(image, [
+            { transform: imageStart, offset: 0 },
+            { transform: `translateY(.45px) scale(.97) rotate(${side * -1.2}deg)`, offset: .38 },
+            { transform: `translateY(-.2px) scale(1.025) rotate(${side * .5}deg)`, offset: .68 },
+            { transform: 'none', offset: 1 }
+        ], 360);
     }
 
-    function placeLens(x) {
-        const list = items();
-        if (!list.length) return;
-        const width = Math.round(list[0].offsetWidth * 1.32);
-        const height = bar.clientHeight + 18;
-        const left = x - width / 2;
-        set('--menu-lente-w', width + 'px');
-        set('--menu-lente-h', height + 'px');
-        set('--menu-lente-x', left + 'px');
-        set('--menu-lente-cx', -left + 'px');
-        set('--menu-lente-cy', (height - bar.clientHeight) / 2 + 'px');
-        set('--menu-lente-bw', bar.clientWidth + 'px');
-        set('--menu-lente-bh', bar.clientHeight + 'px');
-        set('--menu-lente-ox', x + 'px');
-        list.forEach(item => {
-            item.style.setProperty('--menu-lente-l', (left - item.offsetLeft) + 'px');
-            item.style.setProperty('--menu-lente-r', (left + width - item.offsetLeft) + 'px');
-        });
+    function begin(button, pointerId, x, y) {
+        if (!bar || reduced.matches || button.matches(':disabled, [aria-disabled="true"]')) return;
+        window.MargotNavigation?.finishAnimation?.();
+        if (press) release(true);
+        const bounds = bar.getBoundingClientRect();
+        const center = button.getBoundingClientRect();
+        const side = Math.max(-1, Math.min(1, ((center.left + center.width / 2) - (bounds.left + bounds.width / 2)) / (bounds.width / 2)));
+        const image = icon(button);
+        const barStart = getComputedStyle(bar).transform;
+        const imageStart = image ? getComputedStyle(image).transform : 'none';
+        press = { button, pointerId, x, y, side, image };
+        animate(bar, [
+            { transform: barStart },
+            { transform: `translateX(${side * .7}px) scale(1.018,1.045)` }
+        ], 110, true);
+        animate(image, [
+            { transform: imageStart },
+            { transform: `translateY(-1px) scale(1.12) rotate(${side * 1.4}deg)` }
+        ], 110, true);
     }
-    function nearest(x) {
-        let best = null, distance = Infinity;
-        tabs().forEach(link => {
-            const d = Math.abs(tabCenter(link) - x);
-            if (d < distance) { distance = d; best = link; }
+
+    function setup() {
+        const next = document.querySelector('#menuPrincipal > nav > ul');
+        if (!next || next === bar) return;
+        bar = next;
+        bar.dataset.menuMotion = 'true';
+        new MutationObserver(schedule).observe(bar, {
+            subtree: true, attributes: true, attributeFilter: ['class', 'aria-current']
+        });
+        if (window.ResizeObserver) new ResizeObserver(schedule).observe(bar);
+        schedule();
+    }
+
+    /* Deslizar ao longo da barra: a bolha segue o dedo e só se navega ao largar. */
+    const tabs = () => Array.from(bar?.querySelectorAll(':scope > li > a[href]') || []);
+    function geometry(link) {
+        let x = 0, node = link;
+        while (node && node !== bar) { x += node.offsetLeft; node = node.offsetParent; }
+        return { x, width: link.offsetWidth, height: link.offsetHeight };
+    }
+    function nearest(list, center) {
+        let best = 0, distance = Infinity;
+        list.forEach((link, index) => {
+            const g = geometry(link), d = Math.abs(g.x + g.width / 2 - center);
+            if (d < distance) { distance = d; best = index; }
         });
         return best;
     }
-    function barX(event) {
+    function moveDrag(event) {
+        const list = tabs();
+        if (!list.length) return;
         const bounds = bar.getBoundingClientRect();
-        return (event.clientX - bounds.left) * (bar.offsetWidth / (bounds.width || 1));
-    }
-    // Elástico nas pontas, como nos menus da Apple.
-    function limit(x) {
-        const list = items();
-        const first = center(list[0]), last = center(list[list.length - 1]);
-        if (x < first) return first - Math.sqrt(first - x) * 3;
-        if (x > last) return last + Math.sqrt(x - last) * 3;
-        return x;
-    }
-    function showLens(x) {
-        clearTimeout(collapseTimer);
-        if (copyFrame) { cancelAnimationFrame(copyFrame); buildCopy(); }
-        if (bar.dataset.menuLens !== 'true') {
-            const selected = current();
-            // A lente nasce no separador escolhido e vai até ao dedo.
-            if (selected) placeLens(tabCenter(selected));
-            void lens.offsetWidth;
-            bar.dataset.menuLens = 'true';
+        const first = geometry(list[0]), last = geometry(list[list.length - 1]);
+        const min = first.x + first.width / 2, max = last.x + last.width / 2;
+        let center = (event.clientX - bounds.left) * (bar.offsetWidth / (bounds.width || 1));
+        // Elástico nas pontas, como nos menus da Apple.
+        if (center < min) center = min - Math.sqrt(min - center) * 3;
+        else if (center > max) center = max + Math.sqrt(center - max) * 3;
+        const index = nearest(list, center);
+        const g = geometry(list[index]);
+        bar.style.setProperty('--menu-choice-x', (center - g.width / 2) + 'px');
+        bar.style.setProperty('--menu-choice-width', g.width + 'px');
+        bar.style.setProperty('--menu-choice-height', g.height + 'px');
+        if (index !== drag.index) {
+            drag.index = index;
+            try { window.MargotHaptics?.feedback?.('interaction'); } catch (_) {}
         }
-        placeLens(x);
     }
-    function hideLens(link) {
-        if (!bar) return;
+    function startDrag(event) {
+        press = null;
+        animations.forEach(animation => animation.cancel());
+        animations.clear();
+        drag.active = true;
+        try { bar.setPointerCapture(event.pointerId); } catch (_) {}
+        const list = tabs();
+        const bounds = bar.getBoundingClientRect();
+        drag.index = nearest(list, (event.clientX - bounds.left) * (bar.offsetWidth / (bounds.width || 1)));
+        bar.dataset.menuDragging = 'true';
+        // Começar fora do separador atual também conta como passar por um.
+        if (list[drag.index] !== selected) {
+            try { window.MargotHaptics?.feedback?.('interaction'); } catch (_) {}
+        }
+    }
+    function endDrag(cancelled) {
+        const current = drag;
+        drag = null;
+        if (!current?.active || !bar) return;
+        try { bar.releasePointerCapture(current.pointerId); } catch (_) {}
         delete bar.dataset.menuDragging;
-        if (link) placeLens(tabCenter(link));
-        motionUntil = performance.now() + 420;
-        clearTimeout(collapseTimer);
-        // A lente encaixa e só depois encolhe para a pastilha.
-        collapseTimer = setTimeout(() => {
-            if (bar && !touch) delete bar.dataset.menuLens;
-        }, reduced.matches ? 0 : 170);
-    }
-
-    function start(event) {
-        if (!bar || !event.isPrimary || event.button !== 0) return;
-        if (event.target?.closest?.('#menuPrincipal > nav > ul') !== bar) return;
-        if (bar.dataset.menuLens === 'true' && touch) end(true);
-        swallowClickUntil = 0;
-        window.MargotNavigation?.finishAnimation?.();
-        const control = event.target.closest('a[href], .menu-principal-botao');
-        const eye = Boolean(control && !control.matches('a[href]'));
-        const x = barX(event);
-        const link = control?.matches('a[href]') ? control : nearest(x);
-        touch = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, eye, link, dragging: false };
-        // O olho é um botão: só um deslize o transforma em lente.
-        if (eye || !link) return;
-        showLens(tabCenter(link));
-        if (link !== current()) haptic();
-    }
-    function move(event) {
-        if (!touch || event.pointerId !== touch.pointerId) return;
-        if (!touch.dragging) {
-            const dx = event.clientX - touch.x, dy = event.clientY - touch.y;
-            if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) return end(true);
-            if (Math.abs(dx) < 6) return;
-            touch.dragging = true;
-            try { bar.setPointerCapture(event.pointerId); } catch (_) {}
-            bar.dataset.menuDragging = 'true';
-        }
-        const x = limit(barX(event));
-        showLens(x);
-        const link = nearest(x);
-        if (link && link !== touch.link) {
-            touch.link = link;
-            haptic();
-        }
-    }
-    function end(cancelled) {
-        const finished = touch;
-        touch = null;
-        if (!finished || !bar) return;
-        try { bar.releasePointerCapture(finished.pointerId); } catch (_) {}
-        if (finished.eye && !finished.dragging) return;
-        if (cancelled) {
-            hideLens(current());
-            return;
-        }
-        const link = finished.link;
-        hideLens(link);
-        if (!finished.dragging) return; // o clique normal do link trata da navegação
-        // O clique que o browser gera a seguir ao deslize não conta.
+        const list = tabs();
         swallowClickUntil = performance.now() + 450;
-        if (link && link !== current()) {
+        const link = cancelled ? null : list[current.index];
+        if (link && link !== selected) {
+            const g = geometry(link);
+            bar.style.setProperty('--menu-choice-x', g.x + 'px');
+            bar.style.setProperty('--menu-choice-width', g.width + 'px');
+            motionUntil = performance.now() + 460;
+            // O mesmo caminho de um toque: a navegação SPA e os outros ouvintes do menu.
             dispatching = true;
             try {
                 link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, detail: 1 }));
@@ -438,53 +451,11 @@
                 dispatching = false;
             }
         }
-    }
-
-    function setup() {
-        const next = document.querySelector('#menuPrincipal > nav > ul');
-        if (!next || next === bar) return;
-        observer?.disconnect();
-        resize?.disconnect();
-        bar = next;
-        bar.dataset.menuMotion = 'true';
-        lens = bar.querySelector(':scope > li.menu-lente');
-        if (!lens) {
-            lens = document.createElement('li');
-            lens.className = 'menu-lente';
-            lens.setAttribute('role', 'presentation');
-            lens.setAttribute('aria-hidden', 'true');
-            copy = document.createElement('ul');
-            copy.className = 'menu-lente-itens';
-            copy.inert = true;
-            lens.append(copy);
-            bar.append(lens);
-        } else {
-            copy = lens.querySelector('.menu-lente-itens');
-        }
-        observer = new MutationObserver(records => {
-            if (records.every(record => lens.contains(record.target))) return;
-            schedule();
-            scheduleCopy();
-        });
-        observer.observe(bar, {
-            subtree: true, childList: true, characterData: true, attributes: true,
-            attributeFilter: ['class', 'aria-current', 'data-invisivel', 'aria-pressed', 'hidden']
-        });
-        if (window.ResizeObserver) {
-            resize = new ResizeObserver(schedule);
-            resize.observe(bar);
-        }
-        buildCopy();
         schedule();
     }
-    function reset() {
-        touch = null;
-        motionUntil = 0;
-        clearTimeout(collapseTimer);
-        if (bar) {
-            delete bar.dataset.menuLens;
-            delete bar.dataset.menuDragging;
-        }
+    function cancelDrag() {
+        if (drag?.active) endDrag(true);
+        drag = null;
     }
 
     window.addEventListener('click', event => {
@@ -494,23 +465,65 @@
         event.preventDefault();
         event.stopImmediatePropagation();
     }, true);
-    document.addEventListener('pointerdown', start, { capture: true, passive: true });
-    document.addEventListener('pointermove', move, { capture: true, passive: true });
+    document.addEventListener('pointerdown', event => {
+        if (!bar || !event.isPrimary || event.button !== 0) return;
+        if (event.target?.closest?.('#menuPrincipal > nav > ul') !== bar) return;
+        cancelDrag();
+        swallowClickUntil = 0;
+        drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, active: false, index: -1 };
+    }, { capture: true, passive: true });
+    document.addEventListener('pointermove', event => {
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        if (!drag.active) {
+            const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+            if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+            if (Math.abs(dx) < 8) return;
+            startDrag(event);
+        }
+        moveDrag(event);
+    }, { capture: true, passive: true });
     document.addEventListener('pointerup', event => {
-        if (touch && event.pointerId === touch.pointerId) end(false);
+        if (drag && event.pointerId === drag.pointerId) endDrag(false);
     }, { capture: true, passive: true });
     document.addEventListener('pointercancel', event => {
-        if (touch && event.pointerId === touch.pointerId) end(true);
+        if (drag && event.pointerId === drag.pointerId) endDrag(true);
     }, { capture: true, passive: true });
+
+    document.addEventListener('pointerdown', event => {
+        const button = control(event.target);
+        if (!button || !event.isPrimary || event.button !== 0) return;
+        begin(button, event.pointerId, event.clientX, event.clientY);
+    }, { capture: true, passive: true });
+    document.addEventListener('pointermove', event => {
+        if (!press || event.pointerId !== press.pointerId) return;
+        if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 14) release(true);
+    }, { passive: true });
+    document.addEventListener('pointerup', event => {
+        if (press && event.pointerId === press.pointerId) release();
+    }, { passive: true });
+    document.addEventListener('pointercancel', event => {
+        if (press && event.pointerId === press.pointerId) release(true);
+    }, { passive: true });
+    document.addEventListener('click', event => {
+        const button = control(event.target);
+        if (!button || event.detail !== 0) return;
+        begin(button, null, 0, 0);
+        release(false, true);
+    }, true);
+    function reset() {
+        cancelDrag();
+        press = null;
+        motionUntil = 0;
+        animations.forEach(animation => animation.cancel());
+        animations.clear();
+    }
     reduced.addEventListener?.('change', reset);
     document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); });
     window.addEventListener('pagehide', reset);
     window.addEventListener('resize', schedule, { passive: true });
-    document.addEventListener('margot:page-ready', () => { setup(); schedule(); });
-    window.MargotMenuMotion = {
-        isAnimating: () => Boolean(touch) || bar?.dataset.menuLens === 'true' || performance.now() < motionUntil,
-        isDragging: () => Boolean(touch?.dragging)
-    };
+    document.addEventListener('margot:page-ready', schedule);
+    window.MargotMenuMotion = { isAnimating: () => Boolean(drag?.active) || (!reduced.matches && (Boolean(press) || performance.now() < motionUntil)),
+        isDragging: () => Boolean(drag?.active) };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup, { once: true });
     else setup();
 })();
