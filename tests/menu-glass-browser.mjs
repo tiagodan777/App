@@ -78,6 +78,9 @@ async function settled(page, path) {
 }
 const bar = page => page.locator('#menuPrincipal > nav > ul');
 async function centers(page) {
+  // Measure a resting bar, not one still bouncing from the previous tap.
+  await page.waitForFunction(() => document.querySelector('#menuPrincipal > nav > ul')
+    .getAnimations({ subtree: true }).every(a => a.playState !== 'running'));
   return page.evaluate(() => {
     const ul = document.querySelector('#menuPrincipal > nav > ul');
     const items = [...ul.querySelectorAll(':scope > li > a, :scope > li > button')].map(e => e.getBoundingClientRect());
@@ -95,7 +98,7 @@ const state = page => page.evaluate(() => {
     hovered: [...ul.querySelectorAll('a.menu-sob-bolha')].map(a => a.getAttribute('aria-label')),
     current: ul.querySelector('a[aria-current="page"]')?.getAttribute('aria-label'),
     x: parseFloat(ul.style.getPropertyValue('--menu-choice-x')),
-    sx: ul.style.getPropertyValue('--menu-bubble-sx')
+    sx: getComputedStyle(ul, '::before').getPropertyValue('--menu-bubble-sx').trim()
   };
 });
 
@@ -126,13 +129,13 @@ try {
         return {
           filter: s.backdropFilter || s.webkitBackdropFilter, radius: parseFloat(s.borderTopLeftRadius),
           height: e.offsetHeight, image: s.backgroundImage, reflex: a.backgroundImage, reflexEvents: a.pointerEvents,
-          touch: s.touchAction
+          touch: s.touchAction, tint: (s.backgroundColor.match(/[\d.]+(?=\))/) || ['1'])[0]
         };
       });
-      assert.match(style.filter, /blur\(18px\)/);
+      assert.match(style.filter, /blur\(4px\)/, 'light blur keeps the content visible');
+      assert.ok(Number(style.tint) <= 0.3, 'barely tinted glass');
       assert.ok(style.radius >= style.height / 2, 'capsule corners');
-      assert.match(style.image, /linear-gradient/);
-      assert.match(style.reflex, /radial-gradient/);
+      assert.match(style.reflex, /linear-gradient/, 'thin diagonal reflection');
       assert.equal(style.reflexEvents, 'none');
       if (browserName === 'chromium') assert.equal(style.touch, 'none');
       const bottom = await page.locator('#menuPrincipal').evaluate(e => innerHeight - e.getBoundingClientRect().bottom);
@@ -171,6 +174,8 @@ try {
       assert.equal(s.path, '/messages');
       assert.deepEqual(s.hovered, ['Perfil']);
       assert.equal(s.haptics, 3, 'Início, Mensagens, Perfil');
+      // Chromium delivers coalesced touch moves on the next frame.
+      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
       const bubble = await bar(page).evaluate(e => {
         const r = e.getBoundingClientRect();
         return r.left + parseFloat(e.style.getPropertyValue('--menu-choice-x')) + parseFloat(e.style.getPropertyValue('--menu-choice-width')) / 2;
@@ -182,7 +187,7 @@ try {
       assert.equal(s.marker, 'same-document', 'SPA navigation, not a reload');
       assert.equal(s.current, 'Perfil');
       assert.equal(s.dragging, false);
-      assert.equal(s.sx, '');
+      assert.equal(s.sx, '', 'the lens shrinks back');
       assert.deepEqual(s.hovered, []);
       await page.waitForTimeout(80);
       const snapped = await page.evaluate(() => {
@@ -245,7 +250,7 @@ try {
       await slide(d, xs[0], xs[1], y, 8);
       const s = await state(page);
       assert.equal(s.dragging, true);
-      assert.equal(s.sx, '');
+      assert.equal(s.sx, '1', 'the lens does not grow');
       const transition = await bar(page).evaluate(e => getComputedStyle(e, '::before').transitionDuration);
       assert.match(transition, /^0s/);
       await d.up(xs[1], y);

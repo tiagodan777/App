@@ -333,18 +333,23 @@ body.margot-mini-menu-aberto #menuPrincipal {
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
-    /* Liquid Glass: vidro translúcido em cápsula, com aro claro, reflexo e sombra. */
-    border: 1px solid rgba(255, 255, 255, 0.65);
+    /*
+     * Liquid Glass: quase sem tinta e pouco desfoque, para o conteúdo continuar a ver-se;
+     * o vidro lê-se pelo aro de luz (mais forte em cima à esquerda) e pela faixa
+     * clara junto à borda, como a luz a refratar na espessura do vidro.
+     */
+    border: 0;
     border-radius: 999px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.3));
-    -webkit-backdrop-filter: blur(18px) saturate(1.8);
-    backdrop-filter: blur(18px) saturate(1.8);
+    background: rgba(255, 255, 255, 0.12);
+    -webkit-backdrop-filter: blur(4px) saturate(1.9) brightness(1.06);
+    backdrop-filter: blur(4px) saturate(1.9) brightness(1.06);
     box-shadow:
-        0 14px 34px -10px rgba(30, 16, 80, 0.35),
-        0 2px 8px rgba(30, 16, 80, 0.08),
-        inset 0 1px 1px rgba(255, 255, 255, 0.95),
-        inset 0 -1px 1px rgba(255, 255, 255, 0.35),
-        inset 0 0 14px rgba(255, 255, 255, 0.28);
+        inset 0 0 0 1px rgba(255, 255, 255, 0.32),
+        inset 1.5px 1.5px 0 -0.5px rgba(255, 255, 255, 0.95),
+        inset -1.5px -1.5px 0 -0.5px rgba(255, 255, 255, 0.6),
+        inset 0 0 7px 1px rgba(255, 255, 255, 0.32),
+        0 8px 24px rgba(0, 0, 0, 0.12),
+        0 1px 3px rgba(0, 0, 0, 0.08);
     display: flex;
     flex-flow: row nowrap;
     justify-content: space-between;
@@ -352,7 +357,7 @@ body.margot-mini-menu-aberto #menuPrincipal {
     gap: 4px;
 }
 
-/* Reflexo: brilho no topo e luz rasante do canto. */
+/* Reflexo: um brilho fino em diagonal, sem embaciar o vidro. */
 #menuPrincipal > nav > ul::after {
     content: '';
     position: absolute;
@@ -360,9 +365,13 @@ body.margot-mini-menu-aberto #menuPrincipal {
     z-index: 2;
     border-radius: inherit;
     pointer-events: none;
-    background:
-        radial-gradient(90% 120% at 18% -30%, rgba(255, 255, 255, 0.55), transparent 55%),
-        linear-gradient(180deg, rgba(255, 255, 255, 0.32), transparent 42%);
+    background: linear-gradient(
+        115deg,
+        rgba(255, 255, 255, 0.22) 0%,
+        rgba(255, 255, 255, 0) 28%,
+        rgba(255, 255, 255, 0) 72%,
+        rgba(255, 255, 255, 0.1) 100%
+    );
 }
 
 /* Sem desfoque, o vidro fica quase opaco para os ícones continuarem legíveis. */

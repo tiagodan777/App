@@ -412,14 +412,6 @@
         bar.style.setProperty('--menu-choice-x', (center - g.width / 2) + 'px');
         bar.style.setProperty('--menu-choice-width', g.width + 'px');
         bar.style.setProperty('--menu-choice-height', g.height + 'px');
-        if (!reduced.matches) {
-            const dt = Math.max(1, event.timeStamp - drag.lastTime);
-            const speed = Math.min(1, Math.abs(event.clientX - drag.lastX) / dt / 2);
-            bar.style.setProperty('--menu-bubble-sx', (1.16 + speed * .14).toFixed(3));
-            bar.style.setProperty('--menu-bubble-sy', (1.22 - speed * .1).toFixed(3));
-        }
-        drag.lastX = event.clientX;
-        drag.lastTime = event.timeStamp;
         if (index !== drag.index) {
             drag.index = index;
             hover(list, index);
@@ -427,14 +419,15 @@
         }
     }
     function startDrag(event) {
-        if (press) release(true);
+        // A barra e o ícone voltam logo ao repouso: a lente é a única coisa a mexer.
+        press = null;
+        animations.forEach(animation => animation.cancel());
+        animations.clear();
         drag.active = true;
         try { bar.setPointerCapture(event.pointerId); } catch (_) {}
         const list = tabs();
         const bounds = bar.getBoundingClientRect();
         drag.index = nearest(list, (event.clientX - bounds.left) * (bar.offsetWidth / (bounds.width || 1)));
-        drag.lastX = event.clientX;
-        drag.lastTime = event.timeStamp;
         bar.dataset.menuDragging = 'true';
         hover(list, drag.index);
         // Começar fora do separador atual também conta como passar por um.
@@ -448,8 +441,6 @@
         if (!current?.active || !bar) return;
         try { bar.releasePointerCapture(current.pointerId); } catch (_) {}
         delete bar.dataset.menuDragging;
-        bar.style.removeProperty('--menu-bubble-sx');
-        bar.style.removeProperty('--menu-bubble-sy');
         const list = tabs();
         hover(list, -1);
         swallowClickUntil = performance.now() + 450;

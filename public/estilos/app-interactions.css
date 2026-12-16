@@ -136,7 +136,7 @@ body .mini-menu-perfil:focus-visible > img { outline: 2px solid #7657ff; outline
     position: relative;
     z-index: 3;
 }
-/* A bolha de vidro do separador escolhido; segue o dedo ao deslizar pela barra. */
+/* A bolha do separador escolhido: em repouso é uma pastilha discreta; ao deslizar vira uma lente. */
 #menuPrincipal > nav > ul[data-menu-motion]::before {
     content: '';
     position: absolute;
@@ -146,57 +146,61 @@ body .mini-menu-perfil:focus-visible > img { outline: 2px solid #7657ff; outline
     width: var(--menu-choice-width, 0px);
     height: var(--menu-choice-height, 40px);
     border-radius: 999px;
-    background: linear-gradient(180deg, rgba(255,255,255,.75), rgba(255,255,255,.45));
-    box-shadow: inset 0 1px 1px #fff, 0 1px 4px rgba(30,16,80,.1);
+    background-color: rgba(120,120,128,.16);
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,0);
     transform: translate(var(--menu-choice-x, 0px), -50%) scale(var(--menu-bubble-sx, 1), var(--menu-bubble-sy, 1));
     opacity: 0;
     z-index: 1;
 }
 #menuPrincipal > nav > ul[data-menu-ready='true']::before {
     opacity: 1;
-    transition: transform 460ms cubic-bezier(.2,1.35,.32,1), width 240ms ease, background-color 250ms, box-shadow 250ms;
+    transition:
+        transform 380ms cubic-bezier(.3,1.3,.45,1),
+        width 240ms ease,
+        background-color 200ms ease,
+        box-shadow 200ms ease;
 }
-/* A deslizar: a bolha cresce, fica mais transparente e ganha aro de vidro. */
+/* A deslizar: lente quase transparente, maior do que a barra, com aro de luz. Segue o dedo sem atraso. */
 #menuPrincipal > nav > ul[data-menu-dragging='true']::before {
+    --menu-bubble-sx: 1.22;
+    --menu-bubble-sy: 1.42;
     opacity: 1;
-    transition: transform 90ms linear, background-color 250ms, box-shadow 250ms;
-    background: linear-gradient(180deg, rgba(255,255,255,.34), rgba(255,255,255,.12));
-    -webkit-backdrop-filter: blur(1.5px) saturate(1.7) brightness(1.08);
-    backdrop-filter: blur(1.5px) saturate(1.7) brightness(1.08);
+    transition: width 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+    background-color: rgba(255,255,255,.06);
     box-shadow:
-        0 10px 26px -6px rgba(30,16,80,.35),
-        inset 0 0 0 1px rgba(255,255,255,.85),
-        inset 3px 4px 8px rgba(255,255,255,.7),
-        inset -3px -4px 10px rgba(118,87,255,.18);
+        inset 0 0 0 .75px rgba(255,255,255,.75),
+        inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.95),
+        inset -1.5px -1.5px 0 -.5px rgba(255,255,255,.7),
+        inset 0 0 8px 1px rgba(255,255,255,.35),
+        0 6px 16px rgba(0,0,0,.16);
 }
 #menuPrincipal > nav > ul[data-menu-motion] > li > a > img {
-    transition: transform 280ms cubic-bezier(.2,1.4,.3,1);
+    transition: transform 260ms cubic-bezier(.3,1.4,.45,1);
 }
-#menuPrincipal > nav > ul[data-menu-dragging='true'] > li > a.menu-sob-bolha > img { transform: scale(1.18); }
+#menuPrincipal > nav > ul[data-menu-dragging='true'] > li > a.menu-sob-bolha > img { transform: scale(1.22); }
 #menuPrincipal > nav > ul[data-menu-ready='true'] > li > a.active { background: transparent; }
 #menuPrincipal > nav > ul[data-menu-motion] img,
 #menuPrincipal > nav > ul[data-menu-motion] svg { transform-origin: center; }
 #menuPrincipal [data-menu-motion] #alternar-invisivel:active { transform: none; }
 @media (prefers-color-scheme: dark) {
-    #menuPrincipal > nav > ul[data-menu-motion]::before {
-        background: linear-gradient(180deg, rgba(255,255,255,.2), rgba(255,255,255,.1));
-        box-shadow: inset 0 1px 1px rgba(255,255,255,.3);
-    }
+    #menuPrincipal > nav > ul[data-menu-motion]::before { background-color: rgba(255,255,255,.14); }
     #menuPrincipal > nav > ul[data-menu-dragging='true']::before {
-        background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.04));
+        background-color: rgba(255,255,255,.04);
         box-shadow:
-            0 10px 26px -6px #000c,
-            inset 0 0 0 1px rgba(255,255,255,.35),
-            inset 3px 4px 8px rgba(255,255,255,.18),
-            inset -3px -4px 10px rgba(118,87,255,.25);
+            inset 0 0 0 .75px rgba(255,255,255,.35),
+            inset 1.5px 1.5px 0 -.5px rgba(255,255,255,.6),
+            inset -1.5px -1.5px 0 -.5px rgba(255,255,255,.3),
+            inset 0 0 8px 1px rgba(255,255,255,.12),
+            0 6px 16px rgba(0,0,0,.5);
     }
 }
 @supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-    #menuPrincipal > nav > ul[data-menu-dragging='true']::before { background: rgba(118,87,255,.14); }
+    #menuPrincipal > nav > ul[data-menu-dragging='true']::before { background-color: rgba(118,87,255,.14); }
 }
 @media (prefers-reduced-motion: reduce) {
     #menuPrincipal > nav > ul[data-menu-ready='true']::before,
     #menuPrincipal > nav > ul[data-menu-dragging='true']::before,
     #menuPrincipal > nav > ul[data-menu-motion] > li > a > img { transition: none; }
+    #menuPrincipal > nav > ul[data-menu-dragging='true']::before { --menu-bubble-sx: 1; --menu-bubble-sy: 1; }
     #menuPrincipal > nav > ul[data-menu-dragging='true'] > li > a.menu-sob-bolha > img { transform: none; }
 }
