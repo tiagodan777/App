@@ -120,7 +120,7 @@ function body(string $lang, string $name, string $loc, bool $push): string {
                 : 'Tens de fazer <strong>' . ($total === 1 ? '1 coisa' : '2 coisas') . '</strong>. Leva <strong>menos de 1 minuto</strong>.') . '</p>';
     } else {
         $html .= '<p style="margin:0 0 4px;font-size:17px;line-height:1.4;font-weight:800;color:#1c1c1e">'
-            . $t('Confirma 1 coisa no teu telemóvel.', 'Check 1 thing on your phone.') . '</p>'
+            . $t('<strong style="font-weight:900;color:#e11d48">Confirma</strong> 1 coisa no teu telemóvel.', '<strong style="font-weight:900;color:#e11d48">Check</strong> 1 thing on your phone.') . '</p>'
             . '<p style="margin:0;font-size:15px;line-height:1.5;color:#3a3a3c">'
             . $t('Leva <strong>30 segundos</strong>. Se já estiver certo, <strong>não precisas de fazer nada</strong>.',
                 'It takes <strong>30 seconds</strong>. If it’s already set, <strong>you don’t need to do anything</strong>.') . '</p>';
@@ -131,16 +131,16 @@ function body(string $lang, string $name, string $loc, bool $push): string {
     if ($loc !== 'ok') {
         $html .= step($t('Passo ', 'Step ') . ++$n,
             $t('Põe a localização em <span style="color:#e11d48">“Sempre”</span>', 'Set location to <span style="color:#e11d48">“Always”</span>'),
-            $loc === 'falta' ? $t('Agora: não está em “Sempre”', 'Now: not set to “Always”') : $t('Confirma se está em “Sempre”', 'Check it’s set to “Always”'),
+            $loc === 'falta' ? $t('Agora: não está em “Sempre”', 'Now: not set to “Always”') : $t('<strong style="font-weight:900;color:#e11d48">Confirma</strong> se está em “Sempre”', '<strong style="font-weight:900;color:#e11d48">Check</strong> it’s set to “Always”'),
             $loc === 'falta',
-            $t('Sem isto, <strong>ficas invisível</strong> quando a app está fechada e <strong>perdes quem passa por ti</strong>.',
-                'Without it, <strong>you’re invisible</strong> when the app is closed and <strong>miss the people who pass by</strong>.'),
+            $t('Sem isto, <strong>ficas invisível</strong> quando a app está fechada e assim <strong>ninguém te consegue mandar um Hey ou uma mensagem</strong>, porque não apareces.',
+                'Without it, <strong>you’re invisible</strong> when the app is closed, so <strong>nobody can send you a Hey or a message</strong>, because you don’t show up.'),
             gif('localizacao-sempre-' . ($en ? 'en' : 'pt') . '.gif', $t('Sem “Sempre”, deixas de aparecer a quem está perto', 'Without “Always”, you stop appearing to people nearby')),
             how($t('Como fazer', 'How to'), [
-                ['iPhone', $t('Definições → Margot → Localização → <strong>Sempre</strong> e liga <strong>Localização exata</strong>',
-                    'Settings → Margot → Location → <strong>Always</strong> and turn on <strong>Precise Location</strong>')],
-                ['Android', $t('Definições → Apps → Margot → Permissões → Localização → <strong>Permitir sempre</strong>',
-                    'Settings → Apps → Margot → Permissions → Location → <strong>Allow all the time</strong>')],
+                ['iPhone', $t('Definições → Aplicações → Margot → Localização → <strong>Sempre</strong> e liga <strong>Localização exata</strong>',
+                    'Settings → Apps → Margot → Location → <strong>Always</strong> and turn on <strong>Precise Location</strong>')],
+                ['Android', $t('Mantém o dedo no ícone da Margot → <strong>ⓘ Informações da app</strong> → Autorizações → Localização → <strong>Permitir sempre</strong>',
+                    'Long-press the Margot icon → <strong>ⓘ App info</strong> → Permissions → Location → <strong>Allow all the time</strong>')],
             ]));
     }
     if (!$push) {
@@ -152,10 +152,10 @@ function body(string $lang, string $name, string $loc, bool $push): string {
                 'Without them <strong>you won’t know</strong> when someone sends you a <strong>Hey</strong>, a <strong>message</strong>, or is <strong>near you</strong>.'),
             gif('notificacoes-' . ($en ? 'en' : 'pt') . '.gif', $t('Ligar as notificações da Margot', 'Turning on Margot notifications')),
             how($t('Como fazer', 'How to'), [
-                ['iPhone', $t('Definições → Margot → Notificações → <strong>Permitir notificações</strong>',
-                    'Settings → Margot → Notifications → <strong>Allow Notifications</strong>')],
-                ['Android', $t('Definições → Apps → Margot → Notificações → <strong>Ativar</strong>',
-                    'Settings → Apps → Margot → Notifications → <strong>On</strong>')],
+                ['iPhone', $t('Definições → Aplicações → Margot → Notificações → <strong>Permitir notificações</strong>',
+                    'Settings → Apps → Margot → Notifications → <strong>Allow Notifications</strong>')],
+                ['Android', $t('Mantém o dedo no ícone da Margot → <strong>ⓘ Informações da app</strong> → Notificações → <strong>Ativar</strong>',
+                    'Long-press the Margot icon → <strong>ⓘ App info</strong> → Notifications → <strong>On</strong>')],
             ]));
     }
 
@@ -170,7 +170,7 @@ function body(string $lang, string $name, string $loc, bool $push): string {
     $html .= $text . $t('Partilha o teu cartão de convite no <strong>Instagram</strong>, no <strong>WhatsApp</strong>, por <strong>mensagem</strong> ou no <strong>TikTok</strong>.',
         'Share your invite card on <strong>Instagram</strong>, <strong>WhatsApp</strong>, <strong>Messages</strong> or <strong>TikTok</strong>.') . '</p>';
 
-    $html .= $text . $t('Até já,<br><strong>Tiago</strong>, da Margot', 'See you soon,<br><strong>Tiago</strong>, from Margot') . '</p>';
+    $html .= $text . $t('Até já,<br><strong>Tiago</strong>, fundador da Margot', 'See you soon,<br><strong>Tiago</strong>, founder of Margot') . '</p>';
     $html .= '<p style="margin:22px 0 0;font-size:13px;line-height:1.5;color:#8e8e93">'
         . $t('A tua localização exata nunca é mostrada a ninguém. Os outros só sabem que estás por perto, e podes ficar invisível quando quiseres.',
             'Your exact location is never shown to anyone. Others only know you’re nearby, and you can go invisible whenever you want.') . '</p>';
