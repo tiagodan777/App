@@ -16,8 +16,8 @@ if (($id ?? null) === 'definicoes') {
         'page_title' => $en ? 'Open Margot settings' : 'Abrir as definições da Margot',
         'heading' => $en ? 'Open this link on your phone' : 'Abre esta ligação no telemóvel',
         'message' => $en
-            ? 'Tap the button in the email on the phone where you have Margot. It opens Margot’s settings so you can set Location to “Always” and turn on notifications.'
-            : 'Toca no botão do email no telemóvel onde tens a Margot. Abre as definições da Margot para pores a Localização em “Sempre” e ligares as notificações.',
+            ? 'Tap the button in the email on the phone where you have Margot. Margot opens and shows you what is still off: Location “Always”, precise location and notifications.'
+            : 'Toca no botão do email no telemóvel onde tens a Margot. A Margot abre e mostra-te o que ainda falta ativar: a localização «Sempre», a localização exata e as notificações.',
     ]);
     return;
 }

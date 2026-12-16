@@ -2091,8 +2091,12 @@
 
         // O que o próprio telemóvel ainda deixa pedir, por ordem; o resto só nas Definições.
         const servicesOff = state.services_enabled === false;
+        const offInMargot = (key) =>
+          (key === 'location' && location && pref('localizacao') === false) ||
+          (key === 'notifications' && notification === 'granted' && pref('notificacoes') === false);
         const action =
-          !location && pending(state) && !servicesOff ? 'location'
+          [...missing].every(offInMargot) ? 'prefs'
+            : !location && pending(state) && !servicesOff ? 'location'
             : location && ios && !always && state.always_requested !== true ? 'always'
               : location && !ios && !always ? 'background'
                 : asking.includes(notification) ? 'notifications'
@@ -2132,6 +2136,7 @@
           always: text('No alerta, toca em «Mudar para Permitir sempre».', 'In the alert, tap “Change to Always Allow”.'),
           background: text('Escolhe «Permitir sempre» e volta à Margot.', 'Choose “Allow all the time” and come back to Margot.'),
           notifications: text('No alerta, toca em «Permitir».', 'In the alert, tap “Allow”.'),
+          prefs: '',
           settings: where.join(' ')
         };
 
@@ -2140,6 +2145,7 @@
           always: text('Ativar «Sempre»', 'Turn on “Always”'),
           background: text('Ativar «Permitir sempre»', 'Turn on “Allow all the time”'),
           notifications: text('Ativar notificações', 'Turn on notifications'),
+          prefs: text('Ativar', 'Turn on'),
           settings: text('Abrir as definições', 'Open settings')
         };
 
@@ -2191,7 +2197,7 @@
               localStorage.setItem('margot-notification-intro-v2', value);
             } catch (_) {}
           }
-        } else if (!preview) {
+        } else if (action === 'settings' && !preview) {
           await bg.openSettings();
           // Espera que a pessoa vá às Definições e volte; se não chegar a sair, segue na mesma.
           const left = Date.now();
@@ -2200,7 +2206,7 @@
 
         await visible();
         // A mesma pausa curta dos outros resultados, para se perceber o que mudou.
-        await wait(900);
+        if (action !== 'prefs') await wait(900);
       }
     }
 
@@ -2278,6 +2284,11 @@
 
         await window.MargotDiscoveryTutorial.run({ host, signal, preview });
         if (!preview) save(id, 'demo');
+      }
+
+      if (check) {
+        await review();
+        return true;
       }
 
       state = await status();

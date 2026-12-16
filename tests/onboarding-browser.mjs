@@ -48,6 +48,10 @@ const discovery = (config) => `<!doctype html><html lang="pt-PT"><head><meta cha
           (window.appListeners ||= []).push(fn);
           return { remove: async () => { window.appListeners = window.appListeners.filter((f) => f !== fn); } };
         } } } };
+      if (config.launchUrl) window.Capacitor.registerPlugin = (name) => name === 'App' ? {
+        addListener: window.Capacitor.Plugins.App.addListener,
+        getLaunchUrl: async () => ({ url: config.launchUrl }),
+        getState: async () => ({ isActive: true }) } : {};
       window.appState = (isActive) => (window.appListeners || []).forEach((fn) => fn({ isActive }));
       window.MargotBackgroundLocation = {
         status: async () => ({ ...window.state }),
@@ -71,7 +75,8 @@ const discovery = (config) => `<!doctype html><html lang="pt-PT"><head><meta cha
         }
       };
       window.MargotPushNotifications = { permissionState: async () => config.push || 'granted',
-        requestPermission: async () => { window.calls.push('push'); return 'granted'; }, register: async () => {} };
+        requestPermission: async () => { window.calls.push('push'); config.push = config.onPush || 'granted'; return config.push; },
+        register: async () => { window.calls.push('register'); } };
     }
   </script></head><body>
   <div data-margot-pagina><canvas id="gridCanvas" width="390" height="700"></canvas>
@@ -86,6 +91,7 @@ const discovery = (config) => `<!doctype html><html lang="pt-PT"><head><meta cha
   <script src="/js/welcome-onboarding.js" data-photo="/media/onboarding/lara.jpg" data-name="Tiago"></script>
   <script src="/js/location-required.js"></script>
   ${config.platform ? '<script src="/js/location-onboarding.js"></script>' : ''}
+  ${config.launchUrl ? '<script src="/js/deep-links.js"></script>' : ''}
   </body></html>`;
 
 let current = {};
@@ -491,6 +497,143 @@ const iosAlways = async (answer) => {
 await iosAlways('always');
 await iosAlways('keep');
 await iosAlways('no-alert');
+
+// 10. Ligação do email (/login/definicoes): lista do que está ativo e do que falta, resolvida na app.
+const items = (page) => page.evaluate(() => [...document.querySelector('dialog div').shadowRoot
+  .querySelectorAll('.checklist li')].map((li) => li.dataset.item + ':' + li.className));
+const hint = (page) => page.evaluate(() => document.querySelector('dialog div').shadowRoot.querySelector('.instruction .hint')?.textContent || '');
+const startCheck = async (page) => {
+  await page.evaluate(async () => {
+    localStorage.setItem('margot-welcome-v2:' + window.membroId + ':demo', '1');
+    localStorage.setItem('margot-welcome-v2:' + window.membroId + ':complete', '1');
+    for (let i = 0; i < 40 && window.MargotWelcome.busy; i++) {
+      window.MargotWelcome.cancel(); await new Promise((r) => setTimeout(r, 100));
+    }
+    window.MargotWelcome.run({ check: true });
+  });
+};
+
+// 10a. iPhone que já respondeu a tudo: só as Definições resolvem, e a lista diz exatamente o quê.
+{
+  const { page, context, errors } = await open({
+    platform: 'ios', push: 'denied',
+    state: { authorization: 'when_in_use', permission: 'when_in_use', services_enabled: true, precise: false,
+      permission_flow_version: 2, always_requested: true },
+    onSettings: { authorization: 'always', permission: 'always', precise: true }
+  });
+  await startCheck(page);
+  await waitTitle(page, 'Falta só isto.');
+  equal(await items(page), ['location:ok', 'always:missing', 'precise:missing', 'notifications:missing'],
+    'lista: localização ativa; «Sempre», exata e notificações em falta');
+  check(await page.locator('[data-choice="fix"]').innerText() === 'Abrir as definições', 'botão abre as definições');
+  const text1 = await hint(page);
+  check(text1.includes('Toca em Localização, escolhe «Sempre» e liga «Localização exata».'), 'diz onde mudar a localização');
+  check(text1.includes('Toca em Notificações e liga «Permitir notificações».'), 'diz onde ligar as notificações');
+  check(await page.evaluate(() => !window.calls.includes('openSettings')), 'não abre as definições sozinha');
+  await shot(page, 'check-ios-settings');
+  await choose(page, 'fix');
+  await waitTitle(page, 'Ainda falta isto.');
+  check(await page.evaluate(() => window.calls.filter((c) => c === 'openSettings').length === 1), 'abriu as definições uma vez');
+  equal(await items(page), ['location:ok', 'always:ok', 'precise:ok', 'notifications:missing'],
+    'ao voltar, a lista confirma logo o «Sempre» e a exata');
+  check((await hint(page)).includes('Notificações'), 'só falta dizer onde ligar as notificações');
+  await page.evaluate(() => { config.push = 'granted'; });
+  await choose(page, 'fix');
+  await waitTitle(page, 'Está tudo pronto.');
+  equal(await items(page), ['location:ok', 'always:ok', 'precise:ok', 'notifications:ok'], 'tudo ativo');
+  await shot(page, 'check-ios-done');
+  await choose(page, 'finish');
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  equal(errors, [], 'sem erros na verificação do iPhone');
+  await context.close();
+}
+
+// 10b. iPhone com «Perguntar da próxima vez»: pedidos do próprio iPhone, um a seguir ao outro, sem Definições.
+{
+  const { page, context, errors } = await open({
+    platform: 'ios', push: 'prompt',
+    state: { authorization: 'not_determined', permission: 'not_determined', services_enabled: true, precise: false,
+      permission_flow_version: 2, always_requested: false },
+    onRequest: { location: { authorization: 'when_in_use', permission: 'when_in_use', precise: true },
+      always: { authorization: 'always', permission: 'always', always_requested: true } }
+  });
+  await startCheck(page);
+  await waitTitle(page, 'Falta só isto.');
+  check(await page.locator('[data-choice="fix"]').innerText() === 'Ativar localização', 'primeiro o pedido da localização');
+  await choose(page, 'fix');
+  await page.waitForFunction(() => window.calls.includes('requestPermission:false'));
+  await waitTitle(page, 'Ainda falta isto.');
+  check(await page.locator('[data-choice="fix"]').innerText() === 'Ativar «Sempre»', 'logo a seguir, o «Sempre»');
+  await choose(page, 'fix');
+  await page.waitForFunction(() => window.calls.includes('requestPermission:true'));
+  await page.waitForFunction(() => document.querySelector('dialog div')?.shadowRoot
+    ?.querySelector('[data-choice="fix"]')?.textContent === 'Ativar notificações', null, { timeout: 8000 });
+  checks++;
+  await choose(page, 'fix');
+  await waitTitle(page, 'Está tudo pronto.');
+  check(await page.evaluate(() => window.calls.includes('push') && !window.calls.includes('openSettings')),
+    'pediu as notificações e nunca abriu as definições');
+  check(await page.evaluate(() => window.prefs.localizacao === true && window.prefs.notificacoes === true), 'guardou as preferências');
+  equal(errors, [], 'sem erros nos pedidos do iPhone');
+  await context.close();
+}
+
+// 10c. Android sem «Permitir sempre»: abre logo a página de localização da Margot e confirma ao voltar.
+{
+  const { page, context, errors } = await open({
+    platform: 'android', push: 'granted',
+    state: { authorization: 'granted', permission: 'precise', services_enabled: true,
+      background_permission_required: true, background_permission_granted: false, background_permission_flow: 2,
+      background_permission_label: 'Permitir sempre' },
+    onBackground: { background_permission_required: false, background_permission_granted: true }
+  });
+  await startCheck(page);
+  await waitTitle(page, 'Falta só isto.');
+  equal(await items(page), ['location:ok', 'always:missing', 'precise:ok', 'notifications:ok'], 'Android: só falta «Permitir sempre»');
+  check(await page.locator('[data-choice="fix"]').innerText() === 'Ativar «Permitir sempre»', 'botão do Android');
+  await shot(page, 'check-android');
+  await choose(page, 'fix');
+  await waitTitle(page, 'Está tudo pronto.');
+  check(await page.evaluate(() => window.calls.includes('requestBackgroundPermission') && !window.calls.includes('openSettings')),
+    'Android usou a página direta, não as definições gerais');
+  equal(errors, [], 'sem erros no Android');
+  await context.close();
+}
+
+// 10d. «Agora não» fecha sem pedir nada.
+{
+  const { page, context, errors } = await open({
+    platform: 'ios', push: 'denied',
+    state: { authorization: 'always', permission: 'always', services_enabled: true, precise: true,
+      permission_flow_version: 2, always_requested: true }
+  });
+  await startCheck(page);
+  await waitTitle(page, 'Falta só isto.');
+  await choose(page, 'later');
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  check(await page.evaluate(() => !window.calls.includes('openSettings') && !window.calls.includes('push')), '«Agora não» não pede nada');
+  equal(errors, [], 'sem erros no «Agora não»');
+  await context.close();
+}
+
+// 10e. A própria ligação, ao abrir a app, mostra a lista na página inicial (sem abrir as definições).
+{
+  const { page, context, errors } = await open({
+    platform: 'ios', push: 'granted', launchUrl: 'https://go.margot-app.com/login/definicoes',
+    state: { authorization: 'when_in_use', permission: 'when_in_use', services_enabled: true, precise: true,
+      permission_flow_version: 2, always_requested: true }
+  });
+  await page.evaluate(() => {
+    localStorage.setItem('margot-welcome-v2:' + window.membroId + ':demo', '1');
+    localStorage.setItem('margot-welcome-v2:' + window.membroId + ':complete', '1');
+  });
+  await waitTitle(page, 'Falta só isto.');
+  equal(await items(page), ['location:ok', 'always:missing', 'precise:ok', 'notifications:ok'], 'a ligação abre a lista');
+  check(await page.evaluate(() => !window.calls.includes('openSettings')), 'a ligação já não abre as definições às cegas');
+  check(await page.evaluate(() => !localStorage.getItem('margot-verificar-permissoes')), 'o pedido da ligação é usado uma só vez');
+  equal(errors, [], 'sem erros na ligação');
+  await context.close();
+}
 
 await browser.close();
 server.close();

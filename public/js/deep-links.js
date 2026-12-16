@@ -70,7 +70,7 @@
         return null;
     }
 
-    // Ligação dos emails: go.margot-app.com/login/definicoes abre as definições da Margot no telemóvel.
+    // Ligação dos emails: go.margot-app.com/login/definicoes abre a Margot e verifica as permissões.
     function pedeDefinicoes(urlRecebido) {
         try {
             var url = new URL(urlRecebido);
@@ -82,53 +82,81 @@
         }
     }
 
-    // O iOS e o Android recusam abrir as definições enquanto a app ainda não está ativa no ecrã
-    // (acabou de ser aberta pela ligação). Espera até estar ativa e visível, e só então abre.
-    var definicoesPendentes = false;
+    // Em vez de abrir as Definições às cegas, a Margot mostra o que está ativo e o que falta
+    // (localização «Sempre», exata e notificações) e resolve, dentro da app (welcome-onboarding.js).
+    // O pedido fica guardado uns minutos: sobrevive à ida para a página inicial e ao início de sessão.
+    var CHAVE_VERIFICAR = 'margot-verificar-permissoes';
+    var PRAZO_VERIFICAR = 15 * 60000;
+    var verificacao = null;
 
-    function abrirDefinicoes() {
-        if (definicoesPendentes) {
+    function pedidoVerificar() {
+        try {
+            var pedido = Number(window.localStorage.getItem(CHAVE_VERIFICAR) || 0);
+            if (pedido && Date.now() - pedido < PRAZO_VERIFICAR) {
+                return true;
+            }
+            window.localStorage.removeItem(CHAVE_VERIFICAR);
+        } catch (erro) {}
+
+        return false;
+    }
+
+    function verificarQuandoPronto() {
+        if (verificacao || !pedidoVerificar()) {
             return;
         }
 
-        definicoesPendentes = true;
-        var appPlugin = obterApp();
-        var tentativas = 0;
+        var inicio = Date.now();
 
-        function tentar() {
-            Promise.resolve(appPlugin.getState ? appPlugin.getState() : { isActive: true })
-                .catch(function () { return { isActive: true }; })
-                .then(function (estado) {
-                    if ((!estado || !estado.isActive || document.visibilityState !== 'visible') && tentativas++ < 40) {
-                        window.setTimeout(tentar, 250);
-                        return;
-                    }
+        verificacao = window.setInterval(function () {
+            var parar = !pedidoVerificar() || Date.now() - inicio > 60000;
+            var welcome = window.MargotWelcome;
 
-                    window.setTimeout(function () {
-                        definicoesPendentes = false;
-                        try {
-                            // A app verifica tudo de uma vez (localização "Sempre", exata e notificações)
-                            // com o fluxo do onboarding. Sem esse fluxo (página sem sessão), abre as definições.
-                            if (window.MargotLocationOnboarding && typeof window.MargotLocationOnboarding.open === 'function') {
-                                Promise.resolve(window.MargotLocationOnboarding.open({ source: 'email' }))
-                                    .catch(function (erro) { console.error('[Margot Deep Links]', erro); });
-                                return;
-                            }
-                            Promise.resolve(window.Capacitor.registerPlugin('BackgroundLocation').openSettings())
-                                .catch(function (erro) { console.error('[Margot Deep Links]', erro); });
-                        } catch (erro) {
-                            console.error('[Margot Deep Links]', erro);
-                        }
-                    }, 700);
-                });
+            if (!parar && (
+                document.visibilityState !== 'visible' ||
+                !window.membroId ||
+                !document.getElementById('gridCanvas') ||
+                !welcome ||
+                welcome.busy ||
+                (window.MargotPermissionUI && window.MargotPermissionUI.busy)
+            )) {
+                return;
+            }
+
+            window.clearInterval(verificacao);
+            verificacao = null;
+
+            if (parar) {
+                return;
+            }
+
+            try {
+                window.localStorage.removeItem(CHAVE_VERIFICAR);
+            } catch (erro) {}
+
+            Promise.resolve(welcome.run({ check: true })).catch(function (erro) {
+                console.error('[Margot Deep Links]', erro);
+            });
+        }, 400);
+    }
+
+    function verificarPermissoes() {
+        try {
+            window.localStorage.setItem(CHAVE_VERIFICAR, String(Date.now()));
+        } catch (erro) {}
+
+        // A lista só existe na página inicial; noutra página da app, vai para lá.
+        if (window.membroId && !document.getElementById('gridCanvas')) {
+            window.location.assign('https://margot-app.com/index/');
+            return;
         }
 
-        tentar();
+        verificarQuandoPronto();
     }
 
     function abrirDeepLink(urlRecebido) {
         if (pedeDefinicoes(urlRecebido)) {
-            abrirDefinicoes();
+            verificarPermissoes();
             return;
         }
 
@@ -162,6 +190,9 @@
         if (!estaNaAplicacaoNativa()) {
             return;
         }
+
+        verificarQuandoPronto();
+        document.addEventListener('margot:page-ready', verificarQuandoPronto);
 
         try {
             var appPlugin = obterApp();

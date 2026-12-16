@@ -103,6 +103,9 @@ public final class BackgroundLocationPlugin: CAPPlugin, CAPBridgedPlugin, CLLoca
       } else if state != .notDetermined {
         call.resolve(self.statusData())
         return
+      } else {
+        // Depois de «Perguntar da próxima vez», o iOS volta a deixar pedir «Sempre».
+        UserDefaults.standard.removeObject(forKey: self.alwaysRequestedKey)
       }
 
       self.permissionCall = call
