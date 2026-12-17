@@ -58,7 +58,13 @@
             ) }}
         </p>
 
-        <a href="{{ doc_root }}index">Voltar ao início</a>
+        {% if links is defined and links %}
+            {% for link in links %}
+                <p><a href="{{ link.url }}" rel="noopener">{{ link.label }}</a></p>
+            {% endfor %}
+        {% else %}
+            <a href="{{ doc_root }}index">Voltar ao início</a>
+        {% endif %}
     </main>
     <script src="{{ doc_root }}js/navegacao-documento.js?v=20260916"></script>
 </body>

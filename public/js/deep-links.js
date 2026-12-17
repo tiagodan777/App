@@ -109,8 +109,14 @@
         var inicio = Date.now();
 
         verificacao = window.setInterval(function () {
-            var parar = !pedidoVerificar() || Date.now() - inicio > 60000;
             var welcome = window.MargotWelcome;
+
+            // Enquanto outro passo das permissões está aberto, espera por ele sem contar o tempo.
+            if (welcome && welcome.busy) {
+                inicio = Date.now();
+            }
+
+            var parar = !pedidoVerificar() || Date.now() - inicio > 60000;
 
             if (!parar && (
                 document.visibilityState !== 'visible' ||
@@ -138,6 +144,44 @@
                 console.error('[Margot Deep Links]', erro);
             });
         }, 400);
+    }
+
+    // Quem foi atualizar a app a partir da verificação: ao abrir com outra versão, verifica outra vez.
+    var CHAVE_ATUALIZAR = 'margot-verificar-apos-atualizar';
+
+    function verificarAposAtualizar() {
+        var guardado = null;
+
+        try {
+            guardado = JSON.parse(window.localStorage.getItem(CHAVE_ATUALIZAR) || 'null');
+        } catch (erro) {}
+
+        if (!guardado) {
+            return;
+        }
+
+        if (!guardado.at || Date.now() - guardado.at > 30 * 86400000) {
+            window.localStorage.removeItem(CHAVE_ATUALIZAR);
+            return;
+        }
+
+        var appPlugin = obterApp();
+
+        if (!appPlugin.getInfo) {
+            return;
+        }
+
+        Promise.resolve(appPlugin.getInfo()).then(function (info) {
+            var atual = String((info && info.build) || '') + '/' + String((info && info.version) || '');
+
+            if (atual === guardado.build) {
+                return;
+            }
+
+            window.localStorage.removeItem(CHAVE_ATUALIZAR);
+            window.localStorage.setItem(CHAVE_VERIFICAR, String(Date.now()));
+            verificarQuandoPronto();
+        }).catch(function () {});
     }
 
     function verificarPermissoes() {
@@ -191,6 +235,7 @@
             return;
         }
 
+        verificarAposAtualizar();
         verificarQuandoPronto();
         document.addEventListener('margot:page-ready', verificarQuandoPronto);
 

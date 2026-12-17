@@ -2045,6 +2045,48 @@
     // Ligação do email: uma lista com o que está ativo e o que falta. O botão faz o passo seguinte:
     // o pedido do próprio telemóvel enquanto ainda pode aparecer, senão as Definições da Margot.
     // Ao voltar, a lista é logo atualizada, para a pessoa saber se ficou mesmo tudo certo.
+    function outdated(current, notification) {
+      if (!current || current.available === false || !window.MargotPushNotifications ||
+          notification === 'unsupported') return true;
+
+      return ios
+        ? typeof current.authorization !== 'string' || typeof current.precise !== 'boolean' ||
+          current.permission_flow_version !== 2
+        : typeof current.background_permission_required !== 'boolean' || typeof current.permission !== 'string';
+    }
+
+    async function updateNeeded() {
+      const store = ios
+        ? 'https://apps.apple.com/app/id6803648498'
+        : 'https://play.google.com/store/apps/details?id=com.margot.app';
+
+      // Guarda a versão instalada: quando a Margot abrir com outra versão, a verificação repete-se.
+      try {
+        const info = await window.Capacitor?.Plugins?.App?.getInfo?.();
+        localStorage.setItem('margot-verificar-apos-atualizar', JSON.stringify({
+          at: Date.now(),
+          build: String(info?.build || '') + '/' + String(info?.version || '')
+        }));
+      } catch (_) {}
+
+      screen(
+        'paper',
+        text('Atualiza a Margot.', 'Update Margot.'),
+        text(
+          'A tua versão da Margot é antiga e não consegue ativar a localização «Sempre» e as notificações daqui. Atualiza e volta a abrir a Margot: verificamos tudo logo nessa altura.',
+          'Your version of Margot is old and can’t turn on “Always” location and notifications from here. Update and open Margot again: we’ll check everything right away.'
+        ),
+        { scene: 'off', label: text('A tua Margot', 'Your Margot') }
+      );
+
+      const choice = await choose([
+        ['update', ios ? text('Atualizar na App Store', 'Update on the App Store') : text('Atualizar no Google Play', 'Update on Google Play')],
+        ['later', text('Agora não', 'Not now'), true]
+      ]);
+
+      if (choice === 'update') window.open(store, '_blank', 'noopener');
+    }
+
     async function review() {
       const push = window.MargotPushNotifications;
       const asking = ['prompt', 'prompt-with-rationale'];
@@ -2058,6 +2100,13 @@
           : await push?.permissionState?.();
 
         valid();
+
+        // Versões antigas da app não dizem o que é preciso (ou nem têm a localização nativa):
+        // pede para atualizar e volta a verificar tudo quando a Margot abrir já atualizada.
+        if (!preview && outdated(state, notification)) {
+          await updateNeeded();
+          return;
+        }
 
         const location = granted(state);
         const always = ios ? auth(state) === 'always' : !backgroundMissing(state);
@@ -2134,7 +2183,9 @@
             ? text('No alerta, toca em «Permitir durante a utilização da app».', 'In the alert, tap “Allow While Using App”.')
             : text('No alerta, escolhe «Exata» e depois «Durante a utilização da app».', 'In the alert, choose “Precise”, then “While using the app”.'),
           always: text('No alerta, toca em «Mudar para Permitir sempre».', 'In the alert, tap “Change to Always Allow”.'),
-          background: text('Escolhe «Permitir sempre» e volta à Margot.', 'Choose “Allow all the time” and come back to Margot.'),
+          background: state.background_permission_flow === 2
+            ? text('Escolhe «Permitir sempre» e volta à Margot.', 'Choose “Allow all the time” and come back to Margot.')
+            : text('Toca em Permissões → Localização → «Permitir sempre» e volta à Margot.', 'Tap Permissions → Location → “Allow all the time” and come back to Margot.'),
           notifications: text('No alerta, toca em «Permitir».', 'In the alert, tap “Allow”.'),
           prefs: '',
           settings: where.join(' ')

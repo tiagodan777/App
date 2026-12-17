@@ -51,7 +51,9 @@ const discovery = (config) => `<!doctype html><html lang="pt-PT"><head><meta cha
       if (config.launchUrl) window.Capacitor.registerPlugin = (name) => name === 'App' ? {
         addListener: window.Capacitor.Plugins.App.addListener,
         getLaunchUrl: async () => ({ url: config.launchUrl }),
-        getState: async () => ({ isActive: true }) } : {};
+        getState: async () => ({ isActive: true }),
+        getInfo: async () => ({ build: config.build || '3', version: '1.4' }) } : {};
+      window.Capacitor.Plugins.App.getInfo = async () => ({ build: config.build || '3', version: '1.4' });
       window.appState = (isActive) => (window.appListeners || []).forEach((fn) => fn({ isActive }));
       window.MargotBackgroundLocation = {
         status: async () => ({ ...window.state }),
@@ -635,6 +637,72 @@ const startCheck = async (page) => {
   check(await page.evaluate(() => !window.calls.includes('openSettings')), 'a ligação já não abre as definições às cegas');
   check(await page.evaluate(() => !localStorage.getItem('margot-verificar-permissoes')), 'o pedido da ligação é usado uma só vez');
   equal(errors, [], 'sem erros na ligação');
+  await context.close();
+}
+
+// 10f. Versão antiga da app: pede para atualizar, com a loja certa, e verifica tudo quando abrir já atualizada.
+{
+  const { page, context, errors } = await open({
+    platform: 'ios', push: 'granted', build: '2',
+    state: { authorization: 'when_in_use', permission: 'when_in_use', services_enabled: true }
+  });
+  await startCheck(page);
+  await waitTitle(page, 'Atualiza a Margot.');
+  check(await page.locator('[data-choice="update"]').innerText() === 'Atualizar na App Store', 'botão da App Store');
+  await shot(page, 'check-update');
+  await choose(page, 'update');
+  await page.waitForFunction(() => !document.querySelector('dialog[open]'));
+  equal(await page.evaluate(() => window.opened), ['https://apps.apple.com/app/id6803648498'], 'abre a Margot na App Store');
+  equal(await page.evaluate(() => JSON.parse(localStorage.getItem('margot-verificar-apos-atualizar')).build), '2/1.4',
+    'guarda a versão antiga');
+  equal(errors, [], 'sem erros no aviso de atualizar');
+  await context.close();
+}
+{
+  const { page, context, errors } = await open({
+    platform: 'android', push: 'granted', state: { authorization: 'granted', permission: 'approximate' }
+  });
+  await startCheck(page);
+  await waitTitle(page, 'Atualiza a Margot.');
+  check(await page.locator('[data-choice="update"]').innerText() === 'Atualizar no Google Play', 'botão do Google Play');
+  equal(errors, [], 'sem erros no aviso de atualizar (Android)');
+  await context.close();
+}
+{
+  // Ao abrir a app já atualizada (outra versão), a verificação aparece sozinha.
+  const { page, context, errors } = await open({
+    platform: 'ios', push: 'granted', build: '4', launchUrl: 'https://margot-app.com/index',
+    state: { authorization: 'always', permission: 'always', services_enabled: true, precise: false,
+      permission_flow_version: 2, always_requested: true }
+  });
+  await page.evaluate(() => {
+    localStorage.setItem('margot-welcome-v2:' + window.membroId + ':demo', '1');
+    localStorage.setItem('margot-welcome-v2:' + window.membroId + ':complete', '1');
+    localStorage.setItem('margot-verificar-apos-atualizar', JSON.stringify({ at: Date.now(), build: '3/1.4' }));
+  });
+  await page.reload();
+  await waitTitle(page, 'Falta só isto.');
+  equal(await items(page), ['location:ok', 'always:ok', 'precise:missing', 'notifications:ok'], 'depois de atualizar, verifica logo');
+  check(await page.evaluate(() => !localStorage.getItem('margot-verificar-apos-atualizar')), 'só uma vez depois de atualizar');
+  equal(errors, [], 'sem erros depois de atualizar');
+  await context.close();
+}
+{
+  // Ainda com a mesma versão antiga: não volta a insistir.
+  const { page, context, errors } = await open({
+    platform: 'ios', push: 'granted', build: '3', launchUrl: 'https://margot-app.com/index',
+    state: { authorization: 'always', permission: 'always', services_enabled: true, precise: true,
+      permission_flow_version: 2, always_requested: true }
+  });
+  await page.evaluate(() => {
+    localStorage.setItem('margot-welcome-v2:' + window.membroId + ':complete', '1');
+    localStorage.setItem('margot-welcome-v2:' + window.membroId + ':demo', '1');
+    localStorage.setItem('margot-verificar-apos-atualizar', JSON.stringify({ at: Date.now(), build: '3/1.4' }));
+  });
+  await page.reload();
+  await page.waitForTimeout(2500);
+  check(await page.evaluate(() => !document.querySelector('dialog[open]')), 'sem atualizar, não volta a mostrar nada');
+  equal(errors, [], 'sem erros sem atualizar');
   await context.close();
 }
 

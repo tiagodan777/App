@@ -11,13 +11,26 @@ if (($id ?? null) === 'convidar') {
     redirect(DOC_ROOT . 'invite');
 }
 if (($id ?? null) === 'definicoes') {
+    // Na app, esta ligação abre a verificação das permissões. Se abriu no browser de um telemóvel,
+    // a Margot instalada é antiga (ainda não abre estas ligações): pede para atualizar.
     $en = App\CMS\Locale::current() !== 'pt';
+    $agent = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+    $iphone = (bool) preg_match('/iPhone|iPad|iPod/i', $agent);
+    $android = !$iphone && stripos($agent, 'Android') !== false;
+    $links = [];
+    if (!$android) {
+        $links[] = ['url' => 'https://apps.apple.com/app/id6803648498', 'label' => $en ? 'Update on the App Store' : 'Atualizar na App Store'];
+    }
+    if (!$iphone) {
+        $links[] = ['url' => 'https://play.google.com/store/apps/details?id=com.margot.app', 'label' => $en ? 'Update on Google Play' : 'Atualizar no Google Play'];
+    }
     echo $twig->render('error-page.html', [
-        'page_title' => $en ? 'Open Margot settings' : 'Abrir as definições da Margot',
-        'heading' => $en ? 'Open this link on your phone' : 'Abre esta ligação no telemóvel',
+        'page_title' => $en ? 'Turn everything on in Margot' : 'Ativar tudo na Margot',
+        'heading' => $en ? 'Update Margot' : 'Atualiza a Margot',
         'message' => $en
-            ? 'Tap the button in the email on the phone where you have Margot. Margot opens and shows you what is still off: Location “Always”, precise location and notifications.'
-            : 'Toca no botão do email no telemóvel onde tens a Margot. A Margot abre e mostra-te o que ainda falta ativar: a localização «Sempre», a localização exata e as notificações.',
+            ? 'This link should open Margot. If you have Margot on this phone and this page opened instead, your version is old: update it, then tap the button in the email again. Margot will check your location and notifications.'
+            : 'Esta ligação devia abrir a Margot. Se tens a Margot neste telemóvel e abriu esta página, a tua versão é antiga: atualiza-a e volta a tocar no botão do email. A Margot verifica a localização e as notificações.',
+        'links' => $links,
     ]);
     return;
 }
