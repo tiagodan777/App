@@ -184,8 +184,18 @@ function body(string $lang, array $r): string {
         . button('sms:?&body=' . rawurlencode($message), $t('Enviar por mensagem →', 'Send by text message →'), '#ffffff', '#e11d48')
         . '<p style="margin:12px 0 0;font-size:14px;line-height:1.5;color:#ffffff">' . $t('O teu link:', 'Your link:')
         . ' <a href="' . h($url) . '" style="color:#ffffff;font-weight:800">' . h(preg_replace('~^https://~', '', $url)) . '</a></p></div>';
-    $html .= $text . $t('Para o <strong>Instagram</strong> e o <strong>TikTok</strong>, tens o teu cartão de convite na Margot: <strong>Perfil → Editar → Convidar para a Margot</strong>.',
-        'For <strong>Instagram</strong> and <strong>TikTok</strong>, your invite card is in Margot: <strong>Profile → Edit → Invite to Margot</strong>.') . '</p>';
+    // Onde está o cartão de convite: 3 passos curtos, um por linha.
+    $where = fn(string $n, string $label) => '<tr><td width="34" valign="top" style="padding:5px 0">'
+        . '<span style="display:inline-block;width:26px;height:26px;line-height:26px;border-radius:13px;background:#fde8ec;color:#e11d48;'
+        . 'font-size:14px;font-weight:800;text-align:center">' . $n . '</span></td>'
+        . '<td valign="middle" style="padding:5px 0;font-size:16px;line-height:1.4;color:#1c1c1e">' . $label . '</td></tr>';
+    $html .= $text . $t('Para o <strong>Instagram</strong> e o <strong>TikTok</strong>, tens um cartão de convite pronto a partilhar na Margot:',
+        'For <strong>Instagram</strong> and <strong>TikTok</strong>, you have an invite card ready to share in Margot:') . '</p>';
+    $html .= '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 6px">'
+        . $where('1', $t('Abre o teu <strong>Perfil</strong>', 'Open your <strong>Profile</strong>'))
+        . $where('2', $t('Toca em <strong>Editar</strong>', 'Tap <strong>Edit</strong>'))
+        . $where('3', $t('Toca em <strong>Convidar para a Margot</strong>', 'Tap <strong>Invite to Margot</strong>'))
+        . '</table>';
     $html .= gif('partilhar-margot-' . ($en ? 'en' : 'pt') . '.gif', $t('Perfil → Editar → Convidar para a Margot', 'Profile → Edit → Invite to Margot'));
 
     $html .= $text . $t('Até já,<br><strong>Tiago</strong>, fundador da Margot', 'See you soon,<br><strong>Tiago</strong>, founder of Margot') . '</p>';
