@@ -29,6 +29,8 @@ if (!in_array($mode, ['', '--preview', '--teste', '--send'], true)) {
 const SITE = 'https://margot-app.com';
 // Abre a Margot, que verifica a localização e as notificações de uma vez e pede o que falta.
 const SETTINGS_LINK = 'https://go.margot-app.com/login/definicoes';
+// Abre o cartão de convite da pessoa na Margot (Instagram, TikTok, WhatsApp...).
+const INVITE_CARD_LINK = 'https://go.margot-app.com/login/convidar';
 const LOG_FILE = __DIR__ . '/var/email-200-membros.log';
 
 /* ---------- Segmentação ---------- */
@@ -179,9 +181,12 @@ function body(string $lang, array $r): string {
     $html .= '<div style="margin:30px 0 18px;padding:22px 20px;border-radius:20px;background:#e11d48;color:#ffffff">'
         . '<p style="margin:0 0 8px;font-size:24px;line-height:1.2;font-weight:800;color:#ffffff">' . $t('Traz os teus amigos.', 'Bring your friends.') . '</p>'
         . '<p style="margin:0 0 6px;font-size:16px;line-height:1.5;color:#ffffff">'
-        . $t('Quantos mais formos, <strong>mais gente vais encontrar</strong>. Envia o teu convite:', 'The more of us there are, <strong>the more people you’ll meet</strong>. Send your invite:') . '</p>'
+        . $t('Quantos mais formos, <strong>mais gente vais encontrar</strong>. Envia o teu convite por WhatsApp, mensagem, <strong>Instagram</strong> ou <strong>TikTok</strong>:',
+            'The more of us there are, <strong>the more people you’ll meet</strong>. Send your invite on WhatsApp, by text, on <strong>Instagram</strong> or <strong>TikTok</strong>:') . '</p>'
         . button('https://wa.me/?text=' . rawurlencode($message), $t('Enviar no WhatsApp →', 'Send on WhatsApp →'), '#ffffff', '#e11d48')
         . button('sms:?&body=' . rawurlencode($message), $t('Enviar por mensagem →', 'Send by text message →'), '#ffffff', '#e11d48')
+        // Abre o cartão de convite na Margot, que tem os botões do Instagram e do TikTok.
+        . button(INVITE_CARD_LINK, $t('Instagram ou TikTok →', 'Instagram or TikTok →'), '#ffffff', '#e11d48')
         . '<p style="margin:12px 0 0;font-size:14px;line-height:1.5;color:#ffffff">' . $t('O teu link:', 'Your link:')
         . ' <a href="' . h($url) . '" style="color:#ffffff;font-weight:800">' . h(preg_replace('~^https://~', '', $url)) . '</a></p></div>';
     // Onde está o cartão de convite: 3 passos curtos, um por linha.
@@ -189,8 +194,8 @@ function body(string $lang, array $r): string {
         . '<span style="display:inline-block;width:26px;height:26px;line-height:26px;border-radius:13px;background:#fde8ec;color:#e11d48;'
         . 'font-size:14px;font-weight:800;text-align:center">' . $n . '</span></td>'
         . '<td valign="middle" style="padding:5px 0;font-size:16px;line-height:1.4;color:#1c1c1e">' . $label . '</td></tr>';
-    $html .= $text . $t('Para o <strong>Instagram</strong> e o <strong>TikTok</strong>, tens um cartão de convite pronto a partilhar na Margot:',
-        'For <strong>Instagram</strong> and <strong>TikTok</strong>, you have an invite card ready to share in Margot:') . '</p>';
+    $html .= $text . $t('No <strong>Instagram</strong> e no <strong>TikTok</strong>, publica o teu cartão de convite nos stories ou num vídeo. O botão acima abre-o na Margot. Também o encontras assim:',
+        'On <strong>Instagram</strong> and <strong>TikTok</strong>, post your invite card in your stories or a video. The button above opens it in Margot. You can also find it like this:') . '</p>';
     $html .= '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 6px">'
         . $where('1', $t('Abre o teu <strong>Perfil</strong>', 'Open your <strong>Profile</strong>'))
         . $where('2', $t('Toca em <strong>Editar</strong>', 'Tap <strong>Edit</strong>'))
