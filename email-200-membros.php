@@ -168,7 +168,7 @@ function body(string $lang, array $r): string {
         . '</table>';
     $html .= gif('partilhar-margot-' . ($en ? 'en' : 'pt') . '.gif', $t('Perfil → Editar → Convidar para a Margot', 'Profile → Edit → Invite to Margot'));
 
-    $html .= $text . $t('Até já,<br><strong>Tiago</strong>, fundador da Margot', 'See you soon,<br><strong>Tiago</strong>, founder of Margot') . '</p>';
+    $html .= $text . $t('Fica bem,<br><strong>Tiago Daniel</strong>,<br>Fundador da Margot', 'Take care,<br><strong>Tiago Daniel</strong>,<br>Founder of Margot') . '</p>';
     $html .= '<p style="margin:22px 0 0;font-size:13px;line-height:1.5;color:#8e8e93">'
         . $t('A tua localização exata nunca é mostrada a ninguém. Os outros só sabem que estás por perto, e podes ficar invisível quando quiseres.',
             'Your exact location is never shown to anyone. Others only know you’re nearby, and you can go invisible whenever you want.') . '</p>';
