@@ -9,6 +9,7 @@ declare(strict_types=1);
  *   php email-200-membros.php --teste EMAIL           Envia só para EMAIL 2 exemplos (localização + notificações, iPhone e Android).
  *   php email-200-membros.php --teste EMAIL todas     Envia só para EMAIL todas as versões.
  *   php email-200-membros.php --teste EMAIL id1,id2   Envia só para EMAIL as versões escolhidas (nomes em --preview).
+ *   php email-200-membros.php --membro EMAIL          Envia o email verdadeiro só a esse membro, na versão certa para ele.
  *   php email-200-membros.php --send                  Envia aos membros. Pede para escrever ENVIAR antes de começar.
  *
  * Cada membro enviado fica em var/email-200-membros.log; voltar a correr --send salta esses membros.
@@ -21,8 +22,8 @@ if (PHP_SAPI !== 'cli') {
 
 $root = __DIR__;
 $mode = $argv[1] ?? '';
-if (!in_array($mode, ['', '--preview', '--teste', '--send'], true)) {
-    fwrite(STDERR, "Argumento inválido. Usa: (nada) | --preview | --teste EMAIL [todas|ids] | --send\n");
+if (!in_array($mode, ['', '--preview', '--teste', '--membro', '--send'], true)) {
+    fwrite(STDERR, "Argumento inválido. Usa: (nada) | --preview | --teste EMAIL [todas|ids] | --membro EMAIL | --send\n");
     exit(1);
 }
 
@@ -303,6 +304,29 @@ if ($mode === '--teste') {
 }
 
 $list = recipients($db);
+
+if ($mode === '--membro') {
+    $to = strtolower(trim((string) ($argv[2] ?? '')));
+    $found = array_values(array_filter($list, fn($r) => strtolower($r['email']) === $to));
+    if (!$found) {
+        fwrite(STDERR, "Nenhum membro com o email $to. Nada foi enviado.\n");
+        exit(1);
+    }
+    $r = $found[0];
+    if ($r['code'] === '') $r['code'] = (new App\CMS\Invitation($db))->personalCode($r['id']);
+    [$subject, $html] = compose($r);
+    printf("%s <%s> · %s · %s · localização %s · %s\nAssunto: %s\n", $r['name'], $r['email'],
+        ['pt' => 'português', 'en' => 'inglês', 'bi' => 'PT+EN'][$r['lang']], $r['plat'] ?: 'telemóvel desconhecido',
+        $r['loc'], $r['push'] ? 'push ok' : 'sem push', $subject);
+    $email_config['debug'] = 0;
+    $ok = (new App\Email\Email($email_config))->sendEmail((string) $email_config['admin_email'], $r['email'], $subject, $html);
+    if ($ok) {
+        // Fica no registo: o --send depois salta este membro.
+        file_put_contents(LOG_FILE, $r['id'] . "\t" . gmdate('c') . "\t" . $r['lang'] . "\t" . $r['loc'] . "\t" . ($r['push'] ? 'push' : 'sem_push') . "\n", FILE_APPEND | LOCK_EX);
+    }
+    echo ($ok ? 'Enviado' : 'FALHOU') . " → {$r['email']}\n";
+    exit($ok ? 0 : 1);
+}
 $done = is_file(LOG_FILE) ? array_flip(array_map(fn($l) => explode("\t", $l)[0], file(LOG_FILE, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES))) : [];
 
 $count = [];
