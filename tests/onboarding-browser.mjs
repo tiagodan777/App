@@ -48,11 +48,10 @@ const discovery = (config) => `<!doctype html><html lang="pt-PT"><head><meta cha
           (window.appListeners ||= []).push(fn);
           return { remove: async () => { window.appListeners = window.appListeners.filter((f) => f !== fn); } };
         } } } };
-      if (config.launchUrl) window.Capacitor.registerPlugin = (name) => name === 'App' ? {
-        addListener: window.Capacitor.Plugins.App.addListener,
+      // Como na app real (site remoto): há Capacitor.Plugins.App, mas não Capacitor.registerPlugin.
+      if (config.launchUrl) Object.assign(window.Capacitor.Plugins.App, {
         getLaunchUrl: async () => ({ url: config.launchUrl }),
-        getState: async () => ({ isActive: true }),
-        getInfo: async () => ({ build: config.build || '3', version: '1.4' }) } : {};
+        getState: async () => ({ isActive: true }) });
       window.Capacitor.Plugins.App.getInfo = async () => ({ build: config.build || '3', version: '1.4' });
       window.appState = (isActive) => (window.appListeners || []).forEach((fn) => fn({ isActive }));
       window.MargotBackgroundLocation = {

@@ -10,7 +10,10 @@
             window.Capacitor &&
             typeof window.Capacitor.isNativePlatform === 'function' &&
             window.Capacitor.isNativePlatform() &&
-            typeof window.Capacitor.registerPlugin === 'function'
+            Boolean(
+                (window.Capacitor.Plugins && window.Capacitor.Plugins.App) ||
+                typeof window.Capacitor.registerPlugin === 'function'
+            )
         );
     }
 
@@ -19,7 +22,9 @@
             return app;
         }
 
-        app = window.Capacitor.registerPlugin('App');
+        // A app carrega o site remoto: o Capacitor.registerPlugin pode não existir, o Plugins.App sim.
+        app = (window.Capacitor.Plugins && window.Capacitor.Plugins.App) ||
+            window.Capacitor.registerPlugin('App');
 
         return app;
     }
