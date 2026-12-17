@@ -100,17 +100,6 @@ function button(string $href, string $label, string $color = '#e11d48', string $
         . '</td></tr></table>';
 }
 
-function step(string $n, string $title, string $status, bool $bad, string $cta, string $why, string $gif): string {
-    return '<div style="margin:18px 0;padding:20px;border-radius:20px;background:#ffffff;border:1px solid #ececf0">'
-        . '<p style="margin:0 0 6px;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#e11d48">' . $n . '</p>'
-        . '<p style="margin:0 0 10px;font-size:22px;line-height:1.25;font-weight:800;color:#1c1c1e">' . $title . '</p>'
-        . '<p style="margin:0 0 4px;display:inline-block;padding:5px 12px;border-radius:999px;font-size:14px;font-weight:700;'
-            . ($bad ? 'background:#fde8ec;color:#b4123a' : 'background:#eef0f4;color:#3a3a3c') . '">' . $status . '</p>'
-        . $cta
-        . '<p style="margin:14px 0 0;font-size:15px;line-height:1.5;color:#48484a">' . $why . '</p>'
-        . $gif . '</div>';
-}
-
 function invite_url(string $code): string {
     return 'https://go.margot-app.com/invite/' . ($code !== '' ? $code : '0000000000000000');
 }
@@ -125,54 +114,29 @@ function body(string $lang, array $r): string {
     $total = ($loc !== 'ok' ? 1 : 0) + ($push ? 0 : 1);
     $text = '<p style="margin:0 0 14px;font-size:16px;line-height:1.5;color:#1c1c1e">';
     $settings = $t('Abrir a Margot e ativar →', 'Open Margot and turn it on →');
-    $after = '<p style="margin:0 0 4px;font-size:15px;line-height:1.5;color:#1c1c1e">'
-        . $t('A Margot verifica <strong>a localização e as notificações</strong> de uma vez e pede-te só o que falta.',
-            'Margot checks <strong>location and notifications</strong> in one go and only asks for what’s missing.') . '</p>';
 
     $html = $text . h($t('Olá ', 'Hi ') . ($r['name'] !== '' ? $r['name'] : ($en ? 'there' : ''))) . ',</p>';
     $html .= '<p style="margin:0 0 6px;font-size:28px;line-height:1.15;font-weight:800;color:#1c1c1e">'
         . $t('Já somos 200 na Margot 🎉', 'We’re 200 on Margot 🎉') . '</p>';
     $html .= $text . $t('Obrigado por fazeres parte disto desde o início.', 'Thanks for being part of it from the start.') . '</p>';
 
-    // O que a pessoa tem de fazer, numa frase (quem tem tudo certo não vê esta caixa).
-    if ($total > 0) {
-        $html .= '<div style="margin:20px 0 6px;padding:16px 18px;border-radius:16px;background:' . ($firm ? '#fff1f3' : '#f4f5f7') . '">';
-        if ($firm) {
-            $html .= '<p style="margin:0 0 4px;font-size:17px;line-height:1.4;font-weight:800;color:#1c1c1e">'
-                . $t('A Margot não está a funcionar bem no teu telemóvel.', 'Margot isn’t working properly on your phone.') . '</p>'
-                . '<p style="margin:0;font-size:15px;line-height:1.5;color:#3a3a3c">'
-                . ($en ? 'You need to do <strong>' . ($total === 1 ? '1 thing' : '2 things') . '</strong>. It takes <strong>less than a minute</strong>.'
-                    : 'Tens de fazer <strong>' . ($total === 1 ? '1 coisa' : '2 coisas') . '</strong>. Leva <strong>menos de 1 minuto</strong>.') . '</p>';
-        } else {
-            $html .= '<p style="margin:0 0 4px;font-size:17px;line-height:1.4;font-weight:800;color:#1c1c1e">'
-                . $t('<strong style="font-weight:900;color:#e11d48">Confirma</strong> 1 coisa no teu telemóvel.', '<strong style="font-weight:900;color:#e11d48">Check</strong> 1 thing on your phone.') . '</p>'
-                . '<p style="margin:0;font-size:15px;line-height:1.5;color:#3a3a3c">'
-                . $t('Leva <strong>30 segundos</strong>. Se já estiver certo, <strong>não precisas de fazer nada</strong>.',
-                    'It takes <strong>30 seconds</strong>. If it’s already set, <strong>you don’t need to do anything</strong>.') . '</p>';
-        }
-        $html .= '</div>';
-    }
-
-    $n = 0;
-    if ($loc !== 'ok') {
-        $html .= step($t('Passo ', 'Step ') . ++$n,
-            $t('Põe a localização em <span style="color:#e11d48">“Sempre”</span>', 'Set location to <span style="color:#e11d48">“Always”</span>'),
-            $loc === 'falta' ? $t('Agora: não está em “Sempre”', 'Now: not set to “Always”') : $t('<strong style="font-weight:900;color:#e11d48">Confirma</strong> se está em “Sempre”', '<strong style="font-weight:900;color:#e11d48">Check</strong> it’s set to “Always”'),
-            $loc === 'falta',
-            button(SETTINGS_LINK, $settings) . $after,
-            $t('Sem isto, <strong>ficas invisível</strong> quando a app está fechada e assim <strong>ninguém te consegue mandar um Hey ou uma mensagem</strong>, porque não apareces.',
-                'Without it, <strong>you’re invisible</strong> when the app is closed, so <strong>nobody can send you a Hey or a message</strong>, because you don’t show up.'),
-            gif('localizacao-sempre-' . ($en ? 'en' : 'pt') . '.gif', $t('Sem “Sempre”, deixas de aparecer a quem está perto', 'Without “Always”, you stop appearing to people nearby')));
-    }
-    if (!$push) {
-        $html .= step($t('Passo ', 'Step ') . ++$n,
-            $t('Liga as <span style="color:#e11d48">notificações</span>', 'Turn on <span style="color:#e11d48">notifications</span>'),
-            $t('Agora: desligadas', 'Now: off'),
-            true,
-            button(SETTINGS_LINK, $settings) . $after,
-            $t('Sem elas <strong>não sabes</strong> quando alguém te manda um <strong>Hey</strong>, uma <strong>mensagem</strong> ou está <strong>perto de ti</strong>.',
-                'Without them <strong>you won’t know</strong> when someone sends you a <strong>Hey</strong>, a <strong>message</strong>, or is <strong>near you</strong>.'),
-            gif('notificacoes-' . ($en ? 'en' : 'pt') . '.gif', $t('Ligar as notificações da Margot', 'Turning on Margot notifications')));
+    if ($total === 0) {
+        $html .= '<p style="margin:0 0 14px;padding:12px 16px;border-radius:14px;background:#eaf6ee;font-size:15px;line-height:1.5;color:#1d5f36">'
+            . $t('✓ <strong>Está tudo certo</strong> na tua Margot: a localização e as notificações estão ativas.',
+                '✓ <strong>You’re all set</strong>: location and notifications are on.') . '</p>';
+    } else {
+        // Um só botão: a Margot verifica a localização e as notificações e pede só o que falta.
+        $html .= '<div style="margin:18px 0 6px;padding:18px;border-radius:18px;background:' . ($firm ? '#fff1f3' : '#f4f5f7') . '">'
+            . '<p style="margin:0 0 6px;font-size:17px;line-height:1.4;font-weight:800;color:#1c1c1e">'
+            . ($firm ? $t('A Margot pode não estar a funcionar bem no teu telemóvel.', 'Margot may not be working properly on your phone.')
+                : $t('<span style="color:#e11d48">Confirma</span> se a Margot está bem configurada.', '<span style="color:#e11d48">Check</span> that Margot is set up properly.'))
+            . '</p>'
+            . '<p style="margin:0;font-size:15px;line-height:1.5;color:#3a3a3c">'
+            . $t('Sem a localização em <strong>“Sempre”</strong> e as <strong>notificações</strong>, ficas invisível com a app fechada e não sabes quando alguém te manda um Hey. Toca no botão: a Margot verifica tudo e pede-te só o que falta. Leva <strong>menos de 1 minuto</strong>.',
+                'Without location set to <strong>“Always”</strong> and <strong>notifications</strong>, you’re invisible when the app is closed and won’t know when someone sends you a Hey. Tap the button: Margot checks everything and only asks for what’s missing. It takes <strong>less than a minute</strong>.')
+            . '</p>'
+            . button(SETTINGS_LINK, $settings)
+            . '</div>';
     }
 
     // Convite: botões que funcionam em qualquer telemóvel, com o link pessoal da pessoa.
@@ -218,8 +182,9 @@ function compose(array $r): array {
         $subjectPt = 'Já somos 200 na Margot 🎉 Obrigado!';
         $subjectEn = 'We’re 200 on Margot 🎉 Thank you!';
     } elseif ($firm) {
-        $subjectPt = 'Já somos 200 na Margot 🎉 ' . ($total === 1 ? 'Falta-te 1 passo' : 'Faltam-te 2 passos');
-        $subjectEn = 'We’re 200 on Margot 🎉 ' . ($total === 1 ? '1 step left' : '2 steps left');
+        // Um só botão resolve tudo: é sempre 1 passo.
+        $subjectPt = 'Já somos 200 na Margot 🎉 Falta-te 1 passo';
+        $subjectEn = 'We’re 200 on Margot 🎉 1 step left';
     } else {
         $subjectPt = 'Já somos 200 na Margot 🎉 Confirma isto em 30 segundos';
         $subjectEn = 'We’re 200 on Margot 🎉 Check this in 30 seconds';
