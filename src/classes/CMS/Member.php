@@ -498,6 +498,7 @@ class Member {
                 ['DELETE FROM casa_noites WHERE membro_id = :id', $one]
             ] : []),
             ['DELETE FROM membros_gostos WHERE membro_id = :id', $one],
+            ...(AppVersions::available($this->db) ? [['DELETE FROM versoes_app WHERE membro_id = :id', $one]] : []),
             ...(Percurso::available($this->db) ? [['DELETE FROM membros_percurso WHERE membro_id = :id', $one]] : []),
             ['DELETE FROM fotos_perfil WHERE membro_id = :id', $one]
         ];

@@ -61,6 +61,7 @@ export async function testHttp(run) {
 
     for (const route of [
         'push-device',
+        'app-version',
         'background-location-token',
         'background-location-update',
         'websocket-token',
@@ -104,6 +105,29 @@ export async function testHttp(run) {
             token: 'invalid',
             installation_id: B
         }
+    });
+
+    add('Versão da app sem tabela', 'app-version', 200, {
+        method: 'POST',
+        json: { platform: 'ios', version: '1.4', build: '3' },
+        success: false
+    });
+
+    add('Versão da app inválida', 'app-version', 400, {
+        method: 'POST',
+        json: { platform: 'web', version: '<b>', build: '' }
+    });
+
+    add('Versão da app sem sessão', 'app-version', 401, {
+        method: 'POST',
+        json: {},
+        query: { guest: '1' }
+    });
+
+    add('Versão da app sem CSRF', 'app-version', 403, {
+        method: 'POST',
+        json: {},
+        csrf: false
     });
 
     add('Desregistar push', 'push-device', 200, {

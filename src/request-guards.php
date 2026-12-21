@@ -59,6 +59,10 @@ if ($page === 'push-device' && $metodo === 'POST') {
     limitarRota('push-device', $membroOuSessao, 120, 60 * 60);
 }
 
+if ($page === 'app-version' && $metodo === 'POST') {
+    limitarRota('app-version', $membroOuSessao, 60, 60 * 60);
+}
+
 if ($atualizacaoBackground) {
     $autorizacao = authorization_header();
     $tokenLimite = '';

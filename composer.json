@@ -24,6 +24,7 @@
       "@php tests/transport-proximity.php",
       "@php tests/proximity-v2.php",
       "@php tests/location-device-status.php",
+      "@php tests/app-versions.php",
       "@php tests/location-presence.php",
       "@php tests/home-location.php",
       "@php tests/halloween.php",
