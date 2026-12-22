@@ -218,6 +218,19 @@ try {
     equal(snapshot.fotos, before, 'Fotos intactas depois do erro');
     equal(snapshot.ficheiros['fotos-perfil-temp'], [], 'Sem temporários depois do erro');
 
+    // 7b. Foto com cabeçalho certo mas que não abre: recusada com aviso, sem apagar a que ia substituir.
+    const broken = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.from([0, 0, 0, 0]), Buffer.from('mif1heic'), Buffer.alloc(200)]);
+    const heic = await call('create-account', {
+        as: id,
+        form: { modo: 'editar', secao: 'fotos', fotos_alteradas: '1', ordem_fotos: ['nova:0'], fotos_remover: [before[0].id] },
+        files: [['imagens[]', new File([broken], 'IMG_1.HEIC', { type: 'image/heic' })]]
+    });
+    equal(heic.status, 422, 'Foto que não abre recusada');
+    ok(/Não conseguimos abrir/.test(JSON.stringify(heic.json)), 'Aviso claro');
+    snapshot = await stateOf({ member: id });
+    equal(snapshot.fotos, before, 'A foto antiga continua lá');
+    equal(snapshot.ficheiros['fotos-perfil-temp'], [], 'Sem temporários depois da recusa');
+
     // 8. Guardar outra área com campos de fotos perdidos não mexe nas fotos.
     const stray = await call('create-account', {
         as: id,

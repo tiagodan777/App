@@ -98,8 +98,33 @@
      * Fotos ainda a preparar: o placeholder fica até a versão final existir.
      * Tenta de 2,5 em 2,5 segundos durante 3 minutos e troca a imagem sem recarregar o perfil.
      */
+    // Fotos que esta pessoa acabou de enviar deste telemóvel (guardadas por create-account-fotos.js).
+    function previasDoEnvio() {
+        try {
+            var envio = JSON.parse(window.sessionStorage.getItem('margot-fotos-novas') || 'null');
+            var membro = decodeURIComponent(window.location.pathname.replace(/\/+$/, '').split('/').pop());
+            if (!envio || envio.ate < Date.now()) {
+                window.sessionStorage.removeItem('margot-fotos-novas');
+                return {};
+            }
+            return envio.membro === membro ? envio.fotos || {} : {};
+        } catch (erro) {
+            return {};
+        }
+    }
+
+    var previas = previasDoEnvio();
+
     faixa.querySelectorAll('img[data-foto-a-preparar]').forEach(function (imagem) {
         var destino = imagem.getAttribute('data-foto-a-preparar');
+        var moldura = imagem.closest('.perfil-slide');
+        var previa = moldura ? previas[moldura.getAttribute('data-indice')] : '';
+        if (typeof previa === 'string' && previa.indexOf('data:image/jpeg;base64,') === 0) {
+            imagem.src = previa;
+            moldura.classList.remove('perfil-slide--a-preparar');
+            var aviso = moldura.querySelector('.perfil-foto-a-preparar');
+            if (aviso) aviso.remove();
+        }
         var tentativas = 0;
         var temporizador = null;
 

@@ -1021,7 +1021,7 @@
         $(document).off('.contaNavegacao');
     }, { once: true, signal: visita.signal });
 
-    $form.on('submit', function (evento) {
+    $form.on('submit', async function (evento) {
         evento.preventDefault();
         if (aEnviar) return;
 
@@ -1052,7 +1052,32 @@
 
         mostrarErro('');
 
+        var envio = null;
+
+        try {
+            if ((!modoEdicao || nomeEtapa(etapaVisivel()) === 'fotos') && window.prepararEnvioFotos) {
+                envio = await window.prepararEnvioFotos();
+            }
+        } catch (erro) {
+            // O progresso é só visual: sem ele, as fotografias seguem na mesma.
+            console.error('[fotos] preparação', erro);
+        }
+
         $.ajax({
+            xhr: function () {
+                var pedido = new window.XMLHttpRequest();
+
+                if (envio) {
+                    pedido.upload.addEventListener('progress', function (progresso) {
+                        if (progresso.lengthComputable) envio.enviado(progresso.loaded / progresso.total);
+                    });
+                    pedido.upload.addEventListener('load', function () {
+                        envio.enviado(1);
+                    });
+                }
+
+                return pedido;
+            },
             url: $form.attr('action') || '/create-account',
             method: 'POST',
             data: criarFormData(),
@@ -1065,6 +1090,7 @@
                 if (resposta.success && resposta.redirect) {
                     aRedirecionar = true;
                     limparSessao();
+                    if (envio) envio.concluir();
 
                     if (!modoEdicao) {
                         try {
@@ -1132,6 +1158,7 @@
                 if (aRedirecionar) return;
 
                 aEnviar = false;
+                if (envio) envio.fechar();
 
                 $botao
                     .prop('disabled', false)

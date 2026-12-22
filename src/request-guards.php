@@ -34,7 +34,10 @@ $membroOuSessao = chaveLimiteRequisicoes($membroId !== '' ? $membroId : $sessaoO
 
 if ($page === 'create-account' && $metodo === 'POST') {
     $modoEdicao = (string) ($_POST['modo'] ?? '') === 'editar';
-    if ($modoEdicao) {
+    if ($modoEdicao && ($_POST['secao'] ?? '') === 'fotos' && empty($_FILES)) {
+        // A ordem das fotos grava-se a cada arrasto: pedidos leves, sem gastar o limite das edições.
+        limitarRota('profile-photo-order', $membroOuSessao, 120, 15 * 60);
+    } elseif ($modoEdicao) {
         limitarRota('profile-edit', $membroOuSessao, 30, 15 * 60);
     } else {
         limitarRota('create-account-session', $sessaoOuEndereco, 5, 60 * 60);

@@ -1,7 +1,6 @@
 (function (window, document) {
     'use strict';
 
-    var camera = null;
     var operacaoAtual = null;
     // Tempo para um toque repetido não abrir a câmara duas vezes.
     var INTERVALO_TOQUES = 1000;
@@ -18,21 +17,17 @@
         );
     }
 
-    function estaNaAplicacaoNativa() {
-        return Boolean(
-            window.Capacitor &&
-            typeof window.Capacitor.isNativePlatform === 'function' &&
-            window.Capacitor.isNativePlatform() &&
-            typeof window.Capacitor.registerPlugin === 'function'
-        );
-    }
-
+    /*
+     * A app carrega o site remoto: Capacitor.registerPlugin não existe lá, só Capacitor.Plugins.
+     * A foto vem em base64 porque a página não pode ler ficheiros do telemóvel (origem e CSP).
+     */
     function obterCamera() {
-        if (camera) {
-            return camera;
+        var capacitor = window.Capacitor;
+        if (!capacitor || typeof capacitor.isNativePlatform !== 'function' || !capacitor.isNativePlatform()) {
+            return null;
         }
-        camera = window.Capacitor.registerPlugin('Camera');
-        return camera;
+        var plugin = capacitor.Plugins && capacitor.Plugins.Camera;
+        return plugin && typeof plugin.getPhoto === 'function' ? plugin : null;
     }
 
     function erroFoiCancelamento(erro) {
@@ -45,220 +40,83 @@
         var codigo = String(erro && erro.code ? erro.code : '');
         var mensagem = String(erro && erro.message ? erro.message : '').toLowerCase();
         return (
-            ['OS-PLUG-CAMR-0003', 'OS-PLUG-CAMR-0005'].indexOf(codigo) !== -1 || mensagem.indexOf('permission') !== -1
+            ['OS-PLUG-CAMR-0003', 'OS-PLUG-CAMR-0005'].indexOf(codigo) !== -1 || mensagem.indexOf('permission') !== -1 ||
+            mensagem.indexOf('denied') !== -1
         );
     }
 
-    function mostrarErro(idInput, erro) {
-        var mensagem = erroFoiPermissao(erro)
+    function mostrarErro(erro) {
+        var elementoErro = document.querySelector('#perfil-fotos-erro');
+        if (!elementoErro) return;
+        elementoErro.textContent = erroFoiPermissao(erro)
             ? 'Não foi possível aceder à câmara ou às fotografias. Ativa a permissão nas definições do telefone.'
             : 'Não foi possível adicionar este ficheiro. Tenta novamente.';
-        var seletorErro =
-            idInput === 'perfil-input-fotos' ? '#perfil-fotos-erro' : idInput === 'chat-media' ? '#chat-erro' : '';
-        var elementoErro = seletorErro ? document.querySelector(seletorErro) : null;
-        if (elementoErro) {
-            elementoErro.textContent = mensagem;
-            elementoErro.hidden = false;
-            return;
-        }
-        window.alert(mensagem);
     }
 
-    function caminhoWebDoResultado(resultado) {
-        if (resultado && resultado.webPath) {
-            return resultado.webPath;
+    function ficheiroDaFoto(foto) {
+        var base64 = foto && foto.base64String;
+        if (!base64) {
+            throw new Error('A câmara não devolveu a fotografia.');
         }
-        if (resultado && resultado.uri && window.Capacitor && typeof window.Capacitor.convertFileSrc === 'function') {
-            return window.Capacitor.convertFileSrc(resultado.uri);
-        }
-        return '';
-    }
-
-    function resultadoEVideo(resultado) {
-        return Boolean(resultado && (resultado.type === 1 || String(resultado.type).toLowerCase() === 'video'));
-    }
-
-    function mimeDoResultado(resultado, blob, eVideo) {
-        var formato = String(
-            resultado && resultado.metadata && resultado.metadata.format ? resultado.metadata.format : ''
-        )
-            .toLowerCase()
-            .replace(/^[.]/, '');
-        if (blob.type) {
-            return blob.type;
-        }
-        if (eVideo) {
-            if (formato === 'mov') {
-                return 'video/quicktime';
-            }
-            return 'video/' + (formato || 'mp4');
-        }
-        if (formato === 'jpg') {
-            formato = 'jpeg';
-        }
-        if (formato === 'heic' || formato === 'heif') {
-            return 'image/' + formato;
-        }
-        return 'image/' + (formato || 'jpeg');
-    }
-
-    function extensaoDoFicheiro(mime, eVideo) {
-        var extensoes = {
-            'image/jpeg': 'jpg',
-            'image/png': 'png',
-            'image/gif': 'gif',
-            'image/webp': 'webp',
-            'image/heic': 'heic',
-            'image/heif': 'heif',
-            'video/mp4': 'mp4',
-            'video/quicktime': 'mov',
-            'video/webm': 'webm'
-        };
-        return extensoes[mime] || (eVideo ? 'mp4' : 'jpg');
-    }
-
-    async function converterResultadoEmFicheiro(resultado, indice) {
-        var caminho = caminhoWebDoResultado(resultado);
-        if (!caminho) {
-            throw new Error('O ficheiro escolhido não tem um caminho acessível.');
-        }
-        var resposta = await window.fetch(caminho);
-        if (!resposta.ok) {
-            throw new Error('Não foi possível ler o ficheiro escolhido.');
-        }
-        var blob = await resposta.blob();
-        var eVideo = resultadoEVideo(resultado);
-        var mime = mimeDoResultado(resultado, blob, eVideo);
-        var extensao = extensaoDoFicheiro(mime, eVideo);
-        var nome = 'margot-' + (eVideo ? 'video-' : 'foto-') + Date.now() + '-' + (indice + 1) + '.' + extensao;
-        if (blob.type !== mime) {
-            blob = blob.slice(0, blob.size, mime);
-        }
-        return new window.File([blob], nome, { type: mime, lastModified: Date.now() });
-    }
-
-    async function converterResultados(resultados) {
-        var ficheiros = [];
-        for (var indice = 0; indice < resultados.length; indice += 1) {
-            ficheiros.push(await converterResultadoEmFicheiro(resultados[indice], indice));
-        }
-        return ficheiros;
-    }
-
-    function colocarFicheirosNoInput(idInput, ficheiros) {
-        var input = document.getElementById(idInput);
-        if (!input || !ficheiros.length) {
-            return;
-        }
-        var transferencia = new window.DataTransfer();
-        ficheiros.forEach(function (ficheiro) {
-            transferencia.items.add(ficheiro);
+        var texto = window.atob(base64);
+        var bytes = new Uint8Array(texto.length);
+        for (var i = 0; i < texto.length; i += 1) bytes[i] = texto.charCodeAt(i);
+        var formato = String(foto.format || 'jpeg').toLowerCase().replace('jpg', 'jpeg');
+        return new window.File([bytes], 'margot-foto-' + Date.now() + '.' + (formato === 'jpeg' ? 'jpg' : formato), {
+            type: 'image/' + formato,
+            lastModified: Date.now()
         });
+    }
+
+    function colocarNoInput(ficheiro) {
+        var input = document.getElementById('perfil-input-fotos');
+        if (!input) return;
+        var transferencia = new window.DataTransfer();
+        transferencia.items.add(ficheiro);
         input.files = transferencia.files;
         input.dispatchEvent(new window.Event('change', { bubbles: true }));
     }
 
-    async function executar(idInput, operacao) {
-        if (ocupado()) {
-            return;
-        }
+    async function tirarFotoDePerfil(camera) {
+        if (ocupado()) return;
         var esta = { inicio: Date.now(), aLer: false };
         operacaoAtual = esta;
         try {
-            var resultados = await operacao();
-            if (operacaoAtual !== esta || !resultados || !resultados.length) {
-                return;
-            }
+            var foto = await camera.getPhoto({
+                source: 'CAMERA',
+                direction: 'FRONT',
+                resultType: 'base64',
+                quality: 88,
+                width: 2048,
+                height: 2048,
+                correctOrientation: true,
+                allowEditing: false,
+                saveToGallery: false
+            });
+            if (operacaoAtual !== esta) return;
             esta.aLer = true;
-            var ficheiros = await converterResultados(resultados);
-            colocarFicheirosNoInput(idInput, ficheiros);
+            colocarNoInput(ficheiroDaFoto(foto));
         } catch (erro) {
             if (operacaoAtual === esta && !erroFoiCancelamento(erro)) {
                 console.error('[Margot Camera]', erro);
-                mostrarErro(idInput, erro);
+                mostrarErro(erro);
             }
         } finally {
             if (operacaoAtual === esta) operacaoAtual = null;
         }
     }
 
-    function tirarFotoDePerfil() {
-        executar('perfil-input-fotos', async function () {
-            var resultado = await obterCamera().takePhoto({
-                quality: 90,
-                correctOrientation: true,
-                includeMetadata: true,
-                saveToGallery: false,
-                cameraDirection: 'FRONT',
-                encodingType: 0
-            });
-            return resultado ? [resultado] : [];
-        });
-    }
-
-    // umaSo: "Trocar esta fotografia" escolhe só a foto que fica no lugar da anterior.
-    function escolherFotosDePerfil(umaSo) {
-        executar('perfil-input-fotos', async function () {
-            var selecao = await obterCamera().chooseFromGallery({
-                quality: 90,
-                correctOrientation: true,
-                includeMetadata: true,
-                mediaType: 0,
-                allowMultipleSelection: !umaSo,
-                limit: umaSo ? 1 : 6,
-                editable: 'no'
-            });
-            return selecao && Array.isArray(selecao.results) ? selecao.results : [];
-        });
-    }
-
-    function escolherAnexo(idInput) {
-        executar(idInput, async function () {
-            var selecao = await obterCamera().chooseFromGallery({
-                quality: 90,
-                correctOrientation: true,
-                includeMetadata: true,
-                mediaType: 2,
-                allowMultipleSelection: false,
-                limit: 1,
-                editable: 'no'
-            });
-            return selecao && Array.isArray(selecao.results) ? selecao.results : [];
-        });
-    }
+    // Só «Tirar foto» usa o ecrã nativo. A galeria e os anexos do chat abrem pelo seletor de ficheiros do sistema.
     document.addEventListener(
         'click',
         function (evento) {
-            if (
-                !estaNaAplicacaoNativa() ||
-                !evento.target ||
-                typeof evento.target.closest !== 'function'
-            ) {
-                return;
-            }
-            var botaoTirarFoto = evento.target.closest('#perfil-tirar-foto');
-            var botaoGaleria = evento.target.closest(
-                '#perfil-escolher-fotos, ' + '#perfil-abrir-galeria-camera, ' + '.perfil-foto-placeholder, ' +
-                    '[data-perfil-trocar]'
-            );
-            var botaoAnexo = evento.target.closest('label[for="chat-media"], ' + 'label[for="mini-menu-media"]');
-            if (!botaoTirarFoto && !botaoGaleria && !botaoAnexo) {
-                return;
-            }
+            if (!evento.target || typeof evento.target.closest !== 'function') return;
+            if (!evento.target.closest('#perfil-tirar-foto')) return;
+            var camera = obterCamera();
+            if (!camera) return;
             evento.preventDefault();
-            evento.stopPropagation();
-            if (typeof evento.stopImmediatePropagation === 'function') {
-                evento.stopImmediatePropagation();
-            }
-            if (botaoTirarFoto) {
-                tirarFotoDePerfil();
-                return;
-            }
-            if (botaoGaleria) {
-                escolherFotosDePerfil(botaoGaleria.hasAttribute('data-perfil-trocar'));
-                return;
-            }
-            escolherAnexo(botaoAnexo.getAttribute('for'));
+            evento.stopImmediatePropagation();
+            tirarFotoDePerfil(camera);
         },
         true
     );

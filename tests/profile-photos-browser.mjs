@@ -36,13 +36,14 @@ const editor = ({ native = false, photos = existing }) => `<!doctype html><html>
   <link rel="stylesheet" href="/estilos/create-account.css"><link rel="stylesheet" href="/estilos/create-account-editor.css">
   <script>
     window.nativeCalls = [];
+    window.fotoNativa = async () => { const c = document.createElement('canvas'); c.width = 60; c.height = 80;
+      c.getContext('2d').fillRect(0, 0, 60, 80); return c.toDataURL('image/jpeg').split(',')[1]; };
     ${native ? `window.Capacitor = {
       isNativePlatform: () => true,
       convertFileSrc: (uri) => uri,
-      registerPlugin: (name) => name === 'Camera' ? {
-        chooseFromGallery: async (options) => { window.nativeCalls.push(options); return { results: [{ webPath: '/imagens/teste/nativa.png' }] }; },
-        takePhoto: async (options) => { window.nativeCalls.push({ camara: true, ...options }); return { webPath: '/imagens/teste/nativa.png' }; }
-      } : {}
+      // Como na app verdadeira (site remoto): não há registerPlugin, só Plugins; a foto vem em base64.
+      Plugins: { Camera: { getPhoto: async (options) => { window.nativeCalls.push(options);
+        return { format: 'jpeg', base64String: await window.fotoNativa() }; } } }
     };` : ''}
   </script>
   <script src="/js/jquery-4.0.0.js"></script></head><body>
@@ -249,26 +250,24 @@ try {
     pass('seis fotos: trocar em vez de adicionar');
   }
 
-  // 7. App nativa: "Trocar" abre a galeria nativa só para uma foto e substitui no lugar certo.
+  // 7. App nativa: «Tirar foto» abre a câmara do telemóvel; a galeria continua a ser o seletor do sistema.
   {
     const tab = await newPage();
     await tab.goto(base + '/editar?etapa=fotos&native=1');
     await tab.waitForSelector('#perfil-lista-fotos .perfil-foto-cartao');
-    await tab.click('#perfil-lista-fotos .perfil-foto-cartao >> nth=1');
-    await tab.click('[data-perfil-trocar]');
-    await tab.waitForFunction(() => document.querySelectorAll('.perfil-foto-cartao img[src^="blob:"]').length === 1);
-    const calls = await tab.evaluate(() => window.nativeCalls);
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].allowMultipleSelection, false);
-    assert.equal(calls[0].limit, 1);
-    const cards = await tiles(tab);
-    assert.equal(cards.length, 3);
-    assert.ok(cards[1].src.startsWith('blob:') && cards[0].id === 'existente-f1', 'segunda foto trocada na app');
-    await tab.click('#perfil-escolher-fotos');
+    await tab.click('#perfil-tirar-foto');
     await tab.waitForFunction(() => document.querySelectorAll('.perfil-foto-cartao').length === 4);
-    const more = await tab.evaluate(() => window.nativeCalls.at(-1));
-    assert.equal(more.allowMultipleSelection, true, 'Escolher fotos continua a permitir várias');
-    pass('app nativa: trocar uma foto pela galeria');
+    const [call] = await tab.evaluate(() => window.nativeCalls);
+    assert.deepEqual([call.source, call.resultType, call.direction], ['CAMERA', 'base64', 'FRONT']);
+    assert.equal(await tab.evaluate(() => document.body.classList.contains('perfil-camera-aberta')), false, 'não abre a câmara da página');
+    assert.equal(await tab.evaluate(() => window.fotosPerfil[3].file.type), 'image/jpeg');
+    await chooseFiles(tab, async () => {
+      await tab.click('#perfil-lista-fotos .perfil-foto-cartao >> nth=1');
+      await tab.click('[data-perfil-trocar]');
+    }, [pngFile('galeria.png')]);
+    const cards = await tiles(tab);
+    assert.ok(cards.length === 4 && cards[1].src.startsWith('blob:') && cards[0].id === 'existente-f1', 'segunda foto trocada na app');
+    pass('app nativa: tirar foto e trocar pela galeria');
   }
 
   // 8. Sem regressões: nome, data de nascimento e gostos guardam como antes.
@@ -406,6 +405,29 @@ try {
     await gesture(start, { x: start.x, y: start.y - 200 }, 0);
     assert.deepEqual(await ids(tab), ['f4', 'f1', 'f2', 'f3', 'f5', 'f6'], 'deslizar não muda a ordem');
     assert.ok(await scroll() > top, 'deslizar sobre uma foto continua a mover a página');
+    // O iOS chega a enviar pointercancel a meio do gesto e continua com o toque: a ordem não se pode perder.
+    const from = await center(tab, 2);
+    const to = await center(tab, 0);
+    await tab.waitForTimeout(300);
+    const before = await ids(tab);
+    const sends = posts.length;
+    await tab.evaluate(async ({ from, to }) => {
+      const card = document.querySelectorAll('.perfil-foto-cartao')[2];
+      const pointer = (type) => card.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true,
+        pointerId: 77, pointerType: 'touch', button: 0, clientX: from.x, clientY: from.y }));
+      const touch = (type, point) => {
+        const one = point && new Touch({ identifier: 1, target: card, clientX: point.x, clientY: point.y });
+        card.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: one ? [one] : [], changedTouches: one ? [one] : [] }));
+      };
+      pointer('pointerdown');
+      await new Promise((r) => setTimeout(r, 300));
+      pointer('pointercancel');
+      touch('touchmove', to);
+      touch('touchend');
+    }, { from, to });
+    assert.deepEqual(await ids(tab), [before[2], before[0], before[1], ...before.slice(3)], 'pointercancel não desfaz o arrasto');
+    await tab.waitForFunction(() => document.querySelector('#perfil-fotos-estado').textContent === 'Ordem guardada.');
+    assert.ok(posts.length > sends, 'ordem enviada depois do pointercancel');
     pass('arrastar com o dedo sem prender o deslizar');
   }
 
@@ -429,27 +451,33 @@ try {
     pass('foto pronta a meio do gesto');
   }
 
-  // 14. App: uma galeria que fechou sem responder não impede a câmara nativa nem cai na do navegador.
+  // 14. App: uma câmara que fechou sem responder não bloqueia a seguinte, e a recusa diz o que fazer.
   {
     const tab = await newPage();
     await tab.goto(base + '/editar?etapa=fotos&native=1');
     await tab.waitForSelector('.perfil-foto-cartao');
     await tab.evaluate(() => {
-      window.webCamera = 0;
-      Object.defineProperty(navigator, 'mediaDevices', { configurable: true,
-        value: { getUserMedia: async () => { window.webCamera++; throw new DOMException('', 'NotAllowedError'); } } });
-      const register = window.Capacitor.registerPlugin;
-      window.Capacitor.registerPlugin = (name) => ({ ...register(name), chooseFromGallery: () => new Promise(() => {}) });
+      const camera = window.Capacitor.Plugins.Camera;
+      window.normal = camera.getPhoto;
+      window.presas = 0;
+      camera.getPhoto = () => { window.presas++; return new Promise(() => {}); };
     });
-    await tab.click('#perfil-escolher-fotos');
     await tab.click('#perfil-tirar-foto');
-    assert.equal(await tab.evaluate(() => window.nativeCalls.length), 0, 'toque imediato não abre duas vezes');
+    await tab.click('#perfil-tirar-foto');
+    assert.equal(await tab.evaluate(() => window.presas), 1, 'toque imediato não abre duas vezes');
     await tab.waitForTimeout(1100);
+    await tab.evaluate(() => { window.Capacitor.Plugins.Camera.getPhoto = window.normal; });
     await tab.click('#perfil-tirar-foto');
     await tab.waitForFunction(() => document.querySelectorAll('.perfil-foto-cartao').length === 4);
-    assert.deepEqual(await tab.evaluate(() => [window.nativeCalls.length, window.nativeCalls[0].camara, window.webCamera]), [1, true, 0]);
-    assert.equal(await tab.textContent('#perfil-fotos-erro'), '');
-    pass('app: a câmara abre mesmo depois de a galeria ficar presa');
+    for (const [message, expected] of [['User cancelled photos app', ''], ['User denied access to camera', 'Ativa a permissão']]) {
+      await tab.waitForTimeout(100);
+      await tab.evaluate((text) => { window.Capacitor.Plugins.Camera.getPhoto = async () => { throw new Error(text); }; }, message);
+      await tab.click('#perfil-tirar-foto');
+      await tab.waitForTimeout(100);
+      const shown = await tab.textContent('#perfil-fotos-erro');
+      assert.ok(expected ? shown.includes(expected) : shown === '', message);
+    }
+    pass('app: câmara presa, cancelada e sem permissão');
   }
 
   // 15. Navegador: a mensagem diz o que fazer, e uma câmara que recusa a resolução abre na mesma.
@@ -528,6 +556,81 @@ try {
     });
     assert.deepEqual(await tab.evaluate(() => window.createAccountDados.gostos), ['Café', 'Música', 'Cinema'], 'um toque escolhe o gosto');
     pass('voltar à página sem recarregar: câmara e gostos');
+  }
+
+  // 17. A ordem fica gravada ao largar e ao tornar principal, sem tocar em «Guardar».
+  {
+    const tab = await newPage();
+    await tab.goto(base + '/editar?etapa=fotos&seis=1');
+    await tab.waitForSelector('.perfil-foto-cartao');
+    const before = posts.length;
+    const a = await center(tab, 0);
+    const b = await center(tab, 2);
+    await tab.mouse.move(a.x, a.y);
+    await tab.mouse.down();
+    await tab.mouse.move(b.x, b.y, { steps: 5 });
+    await tab.mouse.up();
+    const saved = () => tab.waitForFunction(() => document.querySelector('#perfil-fotos-estado').textContent === 'Ordem guardada.');
+    await saved();
+    assert.equal(posts.length, before + 1);
+    assert.deepEqual(posts.at(-1)['ordem_fotos[]'], ['f2', 'f3', 'f1', 'f4', 'f5', 'f6'].map((id) => 'existente:' + id));
+    await tab.waitForTimeout(400);
+    await tab.click('.perfil-definir-principal >> nth=4');
+    await tab.waitForFunction(() => window.fotosPerfil[0].dbId === 'f6');
+    await saved();
+    assert.equal(posts.at(-1)['ordem_fotos[]'][0], 'existente:f6');
+    // Com uma foto por enviar, a ordem segue com o botão Guardar.
+    await tab.click('.perfil-foto-cartao >> nth=5');
+    await chooseFiles(tab, () => tab.click('[data-perfil-trocar]'), [pngFile('nova.png')]);
+    const count = posts.length;
+    await tab.click('.perfil-definir-principal >> nth=0');
+    await tab.waitForTimeout(300);
+    assert.equal(posts.length, count, 'não envia fotos novas sem a pessoa guardar');
+    pass('ordem gravada ao largar');
+  }
+
+  // 18. Foto grande: vai reduzida, com progresso à vista, e o perfil mostra-a já, mesmo por preparar.
+  {
+    const tab = await newPage();
+    await tab.goto(base + '/editar?etapa=fotos');
+    await tab.waitForSelector('.perfil-foto-cartao');
+    const big = Buffer.from(await tab.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 3000; c.height = 4000;
+      const x = c.getContext('2d');
+      for (let i = 0; i < 4000; i++) { x.fillStyle = `hsl(${i * 7 % 360} 80% 50%)`; x.fillRect(i * 131 % 3000, i * 97 % 4000, 90, 90); }
+      return c.toDataURL('image/png').split(',')[1];
+    }), 'base64');
+    await chooseFiles(tab, () => tab.click('#perfil-escolher-fotos'), [{ name: 'IMG_1.png', mimeType: 'image/png', buffer: big }]);
+    await tab.evaluate(() => { window.textos = []; new MutationObserver(() => {
+      const t = document.querySelector('.fotos-envio-texto')?.textContent; if (t && window.textos.at(-1) !== t) { window.textos.push(t); sessionStorage.textos = JSON.stringify(window.textos); }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+    await Promise.all([tab.waitForSelector('.fotos-envio').then(async () => { if (shots) await tab.screenshot({ path: `${shots}/envio-${engine}.png` }); }).catch(() => {}),
+      tab.waitForURL('**/profile/' + MEMBER), tab.click('#fotos .guardar-secao')]);
+    const [sent] = posts.at(-1)['imagens[]'];
+    assert.equal(sent.file, 'IMG_1.jpg');
+    assert.ok(sent.size < 2_000_000, `enviada com ${sent.size} bytes`);
+    const texts = await tab.evaluate(() => JSON.parse(sessionStorage.textos));
+    assert.equal(texts[0], 'A preparar as tuas fotografias…');
+    assert.equal(texts.at(-1), 'Fotografias guardadas');
+    // O perfil real, com a foto dessa posição ainda por preparar.
+    const slot = await tab.evaluate(() => {
+      const envio = JSON.parse(sessionStorage.getItem('margot-fotos-novas'));
+      return Object.keys(envio.fotos).join();
+    });
+    assert.equal(slot, '3');
+    await tab.evaluate(() => {
+      const envio = JSON.parse(sessionStorage.getItem('margot-fotos-novas'));
+      envio.membro = 'perfil';
+      envio.fotos = { 0: envio.fotos[3], 1: envio.fotos[3], 2: envio.fotos[3] };
+      sessionStorage.setItem('margot-fotos-novas', JSON.stringify(envio));
+    });
+    readyProfile = false;
+    await tab.goto(base + '/perfil');
+    const pending = tab.locator('#perfil-fotos img[data-foto-a-preparar]').first();
+    assert.ok((await pending.getAttribute('src')).startsWith('data:image/jpeg'), 'foto nova visível antes de o servidor acabar');
+    readyProfile = true;
+    await tab.waitForFunction(() => !document.querySelector('#perfil-fotos img[data-foto-a-preparar]'), null, { timeout: 9000 });
+    pass('foto grande reduzida, com progresso e visível no perfil');
   }
 
   assert.deepEqual(pageErrors, [], 'sem erros de JavaScript');

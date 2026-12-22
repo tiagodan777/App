@@ -311,9 +311,10 @@ if ($newPhotos) {
 
     try {
         ignore_user_abort(true);
+        set_time_limit(120);
         $remaining = $image->processPendingProfilePhotos(
             $savedId,
-            defined('PROFILE_PHOTO_INLINE_SECONDS') ? (float) PROFILE_PHOTO_INLINE_SECONDS : 6.0,
+            defined('PROFILE_PHOTO_INLINE_SECONDS') ? (float) PROFILE_PHOTO_INLINE_SECONDS : 3.0,
             false
         );
     } catch (Throwable $error) {
@@ -335,6 +336,14 @@ if ($editing && $photosChanged) {
     } catch (Throwable $error) {
         error_log('[create-account-session-photo] ' . $error->getMessage());
     }
+}
+
+// Nunca responder «guardado» quando uma fotografia nova falhou: a pessoa fica no editor e pode repetir.
+if ($editing && $image->failedProfilePhotoCount($savedId, $newPhotos) > 0) {
+    json_response([
+        'success' => false,
+        'message' => 'Não conseguimos preparar uma das fotografias. Toca em «Guardar fotografias» para tentar de novo.'
+    ], 500);
 }
 
 if ($editing) {

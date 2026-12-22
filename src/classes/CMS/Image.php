@@ -98,6 +98,18 @@ class Image {
         )->fetchColumn();
     }
 
+    /** Quantas das fotografias acabadas de receber não puderam ser preparadas. */
+    public function failedProfilePhotoCount(string $memberId, array $filenames): int {
+        if (!$filenames) {
+            return 0;
+        }
+        $failed = $this->db->runSQL(
+            "SELECT nome_arquivo FROM fotos_perfil WHERE membro_id = :id AND status = 'erro'",
+            ['id' => $memberId]
+        )->fetchAll();
+        return count(array_intersect($filenames, array_column($failed, 'nome_arquivo')));
+    }
+
     /*
      * Rede de segurança para fotos que ficaram pendentes (por exemplo, um worker que não arrancou):
      * se ninguém as estiver a preparar, arranca o worker. Barato quando não há nada pendente.
@@ -187,6 +199,34 @@ class Image {
                     throw new RuntimeException('Não foi possível guardar uma das fotografias.');
                 }
                 $stored[] = $name;
+                /*
+                 * Confirma já que a fotografia abre: só depois é que as antigas podem ser trocadas.
+                 * Antes, uma foto que falhasse a meio desaparecia e a app dizia que tinha guardado.
+                 */
+                if (class_exists(\Imagick::class)) {
+                    try {
+                        if (str_starts_with($mime, 'image/hei')) {
+                            $converted = $this->convertHeic($directory . $name);
+                            $jpeg = pathinfo($name, PATHINFO_FILENAME) . '.jpg';
+                            $stored[] = $jpeg;
+                            if (!copy($converted, $directory . $jpeg)) {
+                                throw new RuntimeException('Não foi possível guardar a fotografia convertida.');
+                            }
+                            @unlink($converted);
+                            @unlink($directory . $name);
+                            array_splice($stored, -2, 1);
+                            $name = $jpeg;
+                        }
+                        $this->validarImagemEntrada($directory . $name);
+                    } catch (Throwable $error) {
+                        error_log('[profile-photos] Fotografia recusada (' . $mime . '): ' . $error->getMessage());
+                        throw new InvalidArgumentException(
+                            'Não conseguimos abrir uma das fotografias. Escolhe outra ou tira uma nova.',
+                            0,
+                            $error
+                        );
+                    }
+                }
             }
         } catch (Throwable $error) {
             $this->discardProfileUploads($stored);
@@ -343,8 +383,9 @@ class Image {
                 $square = APP_ROOT . '/public/imagens/fotos-perfil/' . $basename;
                 $original = APP_ROOT . '/public/imagens/fotos-perfil-originais/' . $basename;
                 $created = [$square, $original];
-                $this->writeWebp($source, $square, 1200, true, 84);
                 $this->writeWebp($source, $original, 2400, false, 90);
+                // A quadrada sai da versão já reduzida: não volta a descodificar a fotografia inteira.
+                $this->writeWebp($original, $square, 1200, true, 84);
             } elseif ($type === 'receita' || $type === 'publicacao') {
                 $directory = $type === 'receita' ? '/public/imagens/comida/' : '/public/posts/';
                 $destination = APP_ROOT . $directory . $basename;
@@ -430,8 +471,11 @@ class Image {
     ): void {
         $this->garantirPasta(dirname($destination));
         $this->aplicarLimitesImagick();
-        $image = new \Imagick($source . '[0]');
+        $image = new \Imagick();
         try {
+            // O descodificador JPEG reduz logo ao ler: as fotos de 48 MP deixam de esgotar a memória.
+            $image->setOption('jpeg:size', ($size * 2) . 'x' . ($size * 2));
+            $image->readImage($source . '[0]');
             $image->autoOrient();
             $image->transformImageColorspace(\Imagick::COLORSPACE_SRGB);
             if ($crop) {
@@ -445,7 +489,7 @@ class Image {
             }
             $image->setImageFormat('webp');
             $image->setImageCompressionQuality($quality);
-            $image->setOption('webp:method', '6');
+            $image->setOption('webp:method', '4');
             $image->stripImage();
             if (!$image->writeImage($destination)) {
                 throw new RuntimeException('Não foi possível escrever a imagem.');
