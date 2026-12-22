@@ -38,6 +38,7 @@
         config.dadosIniciais || {}
     );
 
+    var visita = new AbortController();
     var etapaAtual = null;
     var pedidoAtual = null;
     var templateCampos = document.getElementById('create-account-campos-cache');
@@ -969,7 +970,7 @@
      * sem esperar pelo DOMContentLoaded dos restantes recursos.
      */
     $(document).on(
-        'click',
+        'click.contaNavegacao',
         'nav.anterior-proximo > a[data-etapa], .entrar[data-etapa]',
         function (evento) {
             evento.preventDefault();
@@ -984,14 +985,14 @@
         }
     );
 
-    $(document).on('click', '.editar-area[data-etapa]', function () {
+    $(document).on('click.contaNavegacao', '.editar-area[data-etapa]', function () {
         navegar($(this).data('etapa'), {
             validar: false,
             guardar: false
         });
     });
 
-    $(document).on('click', '[data-voltar-perfil]', function () {
+    $(document).on('click.contaNavegacao', '[data-voltar-perfil]', function () {
         if (config.perfilUrl) {
             window.location.href = config.perfilUrl;
             return;
@@ -1011,7 +1012,14 @@
             historico: 'nenhum',
             animar: true
         });
-    });
+    }, { signal: visita.signal });
+
+    // A app troca de página sem recarregar e volta a correr este ficheiro em cada visita:
+    // ao sair, tudo o que esta visita ligou é desligado, para um toque não valer por dois.
+    document.addEventListener('margot:page-leave', function () {
+        visita.abort();
+        $(document).off('.contaNavegacao');
+    }, { once: true, signal: visita.signal });
 
     $form.on('submit', function (evento) {
         evento.preventDefault();
@@ -1135,7 +1143,7 @@
     });
 
     $(document).on(
-        'input change',
+        'input.contaNavegacao change.contaNavegacao',
         '#create-account-form [name]',
         function () {
             $(this).removeAttr('aria-invalid');
@@ -1143,7 +1151,7 @@
         }
     );
 
-    $(document).on('change', '#ver-password', function () {
+    $(document).on('change.contaNavegacao', '#ver-password', function () {
         $('#password, #confirma-password').attr(
             'type',
             this.checked ? 'text' : 'password'

@@ -14,6 +14,17 @@
     let substituirId = null;
     let menuFotoId = null;
     const esperas = new Map();
+    // Arrastar para ordenar: no toque começa ao manter premido, para não prender o deslizar da página.
+    const ESPERA_ARRASTO = 220;
+    const FOLGA_TOQUE = 10;
+    const FOLGA_RATO = 6;
+    let arrasto = null;
+    let ignorarCliqueAte = 0;
+    let pedidoCamera = 0;
+    // A app troca de página sem recarregar e volta a correr este ficheiro em cada visita:
+    // ao sair, tudo o que esta visita ligou é desligado, para um toque não valer por dois.
+    const visita = new AbortController();
+    const ouvirCaptura = { capture: true, signal: visita.signal };
 
     function elementos() {
         return {
@@ -270,10 +281,11 @@
         cartao.setAttribute('role', 'button');
         cartao.setAttribute(
             'aria-label',
-            (indice === 0 ? 'Foto principal' : 'Foto ' + (indice + 1)) + '. Toca para trocar, tornar principal ou remover.'
+            (indice === 0 ? 'Foto principal' : 'Foto ' + (indice + 1)) + '. Toca para trocar, tornar principal ou remover. Arrasta para mudar a ordem.'
         );
         const imagem = document.createElement('img');
         imagem.alt = '';
+        imagem.draggable = false;
         if (foto.pendente) {
             imagem.src = '/imagens/fotos-perfil/default.webp';
             esperarFotoPronta(foto, 0);
@@ -321,6 +333,11 @@
     function renderizar() {
         const lista = elementos().lista;
         if (!lista) return;
+        if (arrasto && arrasto.ativo) {
+            // Uma foto ficou pronta a meio do gesto: a grelha é desenhada quando a foto for largada.
+            arrasto.redesenhar = true;
+            return;
+        }
         lista.innerHTML = '';
         window.fotosPerfil.forEach(function (foto, indice) {
             lista.appendChild(criarCartao(foto, indice));
@@ -330,21 +347,144 @@
         }
     }
 
+    function prepararArrasto(evento) {
+        if (arrasto) {
+            // Segundo dedo ou segundo botão: não muda a ordem.
+            if (evento.pointerId !== arrasto.pointerId) terminarArrasto(false);
+            return;
+        }
+        if (!evento.isPrimary || evento.button !== 0 || window.fotosPerfil.length < 2) return;
+        const alvo = evento.target && typeof evento.target.closest === 'function' ? evento.target : null;
+        const cartao = alvo && alvo.closest('#perfil-lista-fotos .perfil-foto-cartao');
+        if (!cartao || alvo.closest('.perfil-remover-foto')) return;
+        const toque = evento.pointerType !== 'mouse';
+        arrasto = {
+            pointerId: evento.pointerId,
+            cartao: cartao,
+            toque: toque,
+            ativo: false,
+            redesenhar: false,
+            x: evento.clientX,
+            y: evento.clientY,
+            temporizador: toque ? window.setTimeout(comecarArrasto, ESPERA_ARRASTO) : null
+        };
+    }
+
+    function comecarArrasto() {
+        if (!arrasto || arrasto.ativo) return;
+        const lista = elementos().lista;
+        const cartoes = lista ? Array.from(lista.querySelectorAll('.perfil-foto-cartao')) : [];
+        const origem = cartoes.indexOf(arrasto.cartao);
+        if (origem === -1) {
+            terminarArrasto(false);
+            return;
+        }
+        window.clearTimeout(arrasto.temporizador);
+        arrasto.ativo = true;
+        arrasto.cartoes = cartoes;
+        arrasto.origem = origem;
+        arrasto.destino = origem;
+        arrasto.lugares = cartoes.map(function (cartao) {
+            const caixa = cartao.getBoundingClientRect();
+            return { x: caixa.left + caixa.width / 2, y: caixa.top + caixa.height / 2 };
+        });
+        lista.classList.add('a-ordenar');
+        arrasto.cartao.classList.add('a-arrastar');
+        try {
+            window.MargotHaptics?.feedback?.('interaction');
+        } catch (_) {
+            /* A ordenação não depende da háptica. */
+        }
+    }
+
+    function moverArrasto(evento) {
+        if (!arrasto || evento.pointerId !== arrasto.pointerId) return;
+        const dx = evento.clientX - arrasto.x;
+        const dy = evento.clientY - arrasto.y;
+        if (!arrasto.ativo) {
+            const distancia = Math.hypot(dx, dy);
+            if (arrasto.toque) {
+                // Mexeu antes de manter premido: está a deslizar a página.
+                if (distancia > FOLGA_TOQUE) terminarArrasto(false);
+                return;
+            }
+            if (distancia < FOLGA_RATO) return;
+            comecarArrasto();
+            if (!arrasto) return;
+        }
+        const lugares = arrasto.lugares;
+        const centro = { x: lugares[arrasto.origem].x + dx, y: lugares[arrasto.origem].y + dy };
+        const distanciaAoLugar = function (lugar) {
+            return Math.hypot(lugar.x - centro.x, lugar.y - centro.y);
+        };
+        let destino = 0;
+        lugares.forEach(function (lugar, indice) {
+            if (distanciaAoLugar(lugar) < distanciaAoLugar(lugares[destino])) destino = indice;
+        });
+        arrasto.destino = destino;
+        arrasto.cartao.style.transform = 'translate(' + dx + 'px, ' + dy + 'px) scale(1.06)';
+
+        // As outras fotos afastam-se já para o lugar onde vão ficar.
+        arrasto.cartoes.forEach(function (cartao, indice) {
+            if (indice === arrasto.origem) return;
+            let lugar = indice;
+            if (indice > arrasto.origem && indice <= destino) lugar--;
+            if (indice < arrasto.origem && indice >= destino) lugar++;
+            cartao.style.transform =
+                'translate(' + (lugares[lugar].x - lugares[indice].x) + 'px, ' +
+                (lugares[lugar].y - lugares[indice].y) + 'px)';
+        });
+    }
+
+    function terminarArrasto(largar) {
+        if (!arrasto) return;
+        const fim = arrasto;
+        arrasto = null;
+        window.clearTimeout(fim.temporizador);
+        if (!fim.ativo) return;
+        // O clique que o navegador envia ao largar não pode abrir o menu da foto.
+        ignorarCliqueAte = Date.now() + 350;
+        const lista = elementos().lista;
+        if (lista) lista.classList.remove('a-ordenar');
+        fim.cartao.classList.remove('a-arrastar');
+        fim.cartoes.forEach(function (cartao) {
+            cartao.style.transform = '';
+        });
+        const mudou = largar && fim.destino !== fim.origem;
+        if (mudou) {
+            const indice = indiceDaFoto(fim.cartao.dataset.id);
+            if (indice !== -1) {
+                window.fotosPerfil.splice(fim.destino, 0, window.fotosPerfil.splice(indice, 1)[0]);
+                fotosAlteradas = true;
+                mostrarErro('');
+            }
+        }
+        if (mudou || fim.redesenhar) renderizar();
+    }
+
     function aplicarEspelho(video) {
         const transformacao = cameraPerfil === 'user' ? 'scaleX(-1)' : 'none';
         video.style.transform = transformacao;
         video.style.webkitTransform = transformacao;
     }
 
-    async function iniciarCamera() {
-        const ui = elementos();
-        if (!ui.interfaceCamera || !ui.video || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            mostrarErro('A câmara não está disponível neste dispositivo.');
-            return;
+    function mensagemDaCamera(erro) {
+        const nome = String((erro && erro.name) || '');
+        if (nome === 'NotAllowedError' || nome === 'SecurityError') {
+            return 'A câmara está bloqueada. Permite o acesso à câmara nas definições do navegador ou toca em «Escolher fotos».';
         }
-        pararCamera();
+        if (nome === 'NotFoundError') {
+            return 'Não encontrámos nenhuma câmara. Toca em «Escolher fotos».';
+        }
+        if (nome === 'NotReadableError' || nome === 'AbortError') {
+            return 'A câmara está a ser usada por outra aplicação. Fecha-a e tenta de novo.';
+        }
+        return 'Não foi possível abrir a câmara. Tenta de novo ou toca em «Escolher fotos».';
+    }
+
+    async function pedirCamera() {
         try {
-            streamPerfil = await navigator.mediaDevices.getUserMedia({
+            return await navigator.mediaDevices.getUserMedia({
                 video: {
                     facingMode: { ideal: cameraPerfil },
                     width: { ideal: 1920 },
@@ -353,6 +493,32 @@
                 },
                 audio: false
             });
+        } catch (erro) {
+            if (['NotAllowedError', 'SecurityError', 'NotFoundError'].includes(erro && erro.name)) throw erro;
+            // Algumas câmaras recusam a resolução pedida: tenta com a que tiverem.
+            return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+    }
+
+    async function iniciarCamera() {
+        mostrarErro('');
+        const ui = elementos();
+        if (!ui.interfaceCamera || !ui.video || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            mostrarErro('A câmara não está disponível neste dispositivo.');
+            return;
+        }
+        pararCamera();
+        const pedido = ++pedidoCamera;
+        try {
+            const stream = await pedirCamera();
+            if (pedido !== pedidoCamera || !ui.video.isConnected) {
+                // Entretanto a câmara foi fechada ou pedida outra vez.
+                stream.getTracks().forEach(function (track) {
+                    track.stop();
+                });
+                return;
+            }
+            streamPerfil = stream;
             ui.video.srcObject = streamPerfil;
             aplicarEspelho(ui.video);
             ui.interfaceCamera.style.display = 'flex';
@@ -362,13 +528,15 @@
             document.body.classList.add('perfil-camera-aberta');
             await ui.video.play();
         } catch (erro) {
+            if (pedido !== pedidoCamera) return;
             console.error(erro);
-            mostrarErro('Não foi possível abrir a câmara. Verifica as permissões.');
+            mostrarErro(mensagemDaCamera(erro));
             fecharCamera();
         }
     }
 
     function pararCamera() {
+        pedidoCamera++;
         if (streamPerfil) {
             streamPerfil.getTracks().forEach(function (track) {
                 track.stop();
@@ -502,6 +670,7 @@
     }
     window.inicializarEtapaFotos = renderizar;
     window.pararCameraPerfil = function () {
+        terminarArrasto(false);
         fecharMenu();
         fecharCamera();
     };
@@ -531,6 +700,32 @@
         });
     };
     inicializarExistentes();
+    window.addEventListener('pointerdown', prepararArrasto, true);
+    window.addEventListener('pointermove', moverArrasto, true);
+    window.addEventListener('pointerup', function (evento) {
+        if (arrasto && evento.pointerId === arrasto.pointerId) terminarArrasto(true);
+    }, ouvirCaptura);
+    window.addEventListener('pointercancel', function (evento) {
+        if (arrasto && evento.pointerId === arrasto.pointerId) terminarArrasto(false);
+    }, ouvirCaptura);
+    window.addEventListener('blur', function () {
+        terminarArrasto(false);
+    }, { signal: visita.signal });
+    // Com a foto na mão, a página não desliza nem recua com o gesto de voltar.
+    window.addEventListener('touchmove', function (evento) {
+        if (!arrasto || !arrasto.ativo) return;
+        if (evento.cancelable) evento.preventDefault();
+        evento.stopPropagation();
+    }, { capture: true, passive: false, signal: visita.signal });
+    window.addEventListener('contextmenu', function (evento) {
+        if (arrasto && arrasto.toque) evento.preventDefault();
+    }, ouvirCaptura);
+    window.addEventListener('click', function (evento) {
+        if (Date.now() >= ignorarCliqueAte) return;
+        ignorarCliqueAte = 0;
+        evento.preventDefault();
+        evento.stopImmediatePropagation();
+    }, ouvirCaptura);
     /*
      * Corre antes de camara-nativa.js (que trata estes toques na app e os interrompe):
      * decide se a próxima foto escolhida substitui uma foto ou se junta às outras.
@@ -549,38 +744,38 @@
                 substituirId = null;
             }
         },
-        true
+        ouvirCaptura
     );
-    $(document).on('click', '[data-perfil-trocar]', abrirGaleria);
-    $(document).on('click', '[data-perfil-menu-fechar]', fecharMenu);
-    $(document).on('click', '[data-perfil-menu-principal]', function () {
+    $(document).on('click.perfilFotos', '[data-perfil-trocar]', abrirGaleria);
+    $(document).on('click.perfilFotos', '[data-perfil-menu-fechar]', fecharMenu);
+    $(document).on('click.perfilFotos', '[data-perfil-menu-principal]', function () {
         const id = menuFotoId;
         fecharMenu();
         if (id) tornarPrincipal(id);
     });
-    $(document).on('click', '[data-perfil-menu-remover]', function () {
+    $(document).on('click.perfilFotos', '[data-perfil-menu-remover]', function () {
         const id = menuFotoId;
         fecharMenu();
         if (id) removerFoto(id);
     });
-    $(document).on('click', '.perfil-foto-cartao', function () {
+    $(document).on('click.perfilFotos', '.perfil-foto-cartao', function () {
         abrirMenu(String(this.dataset.id || ''));
     });
-    $(document).on('keydown', '.perfil-foto-cartao', function (evento) {
+    $(document).on('keydown.perfilFotos', '.perfil-foto-cartao', function (evento) {
         if (evento.target !== this || (evento.key !== 'Enter' && evento.key !== ' ')) return;
         evento.preventDefault();
         abrirMenu(String(this.dataset.id || ''));
     });
-    $(document).on('keydown', function (evento) {
+    $(document).on('keydown.perfilFotos', function (evento) {
         if (evento.key === 'Escape' && menuFotoId) fecharMenu();
     });
-    $(document).on('click', '#perfil-tirar-foto', iniciarCamera);
+    $(document).on('click.perfilFotos', '#perfil-tirar-foto', iniciarCamera);
     $(document).on(
-        'click',
+        'click.perfilFotos',
         '#perfil-escolher-fotos, #perfil-abrir-galeria-camera, .perfil-foto-placeholder',
         abrirGaleria
     );
-    $(document).on('change', '#perfil-input-fotos', function () {
+    $(document).on('change.perfilFotos', '#perfil-input-fotos', function () {
         if (!this.files || !this.files.length) {
             return;
         }
@@ -588,27 +783,34 @@
         this.value = '';
         fecharCamera();
     });
-    $(document).on('click', '.perfil-remover-foto', function (evento) {
+    $(document).on('click.perfilFotos', '.perfil-remover-foto', function (evento) {
         evento.stopPropagation();
         removerFoto(String($(this).data('id')));
     });
-    $(document).on('click', '.perfil-definir-principal', function (evento) {
+    $(document).on('click.perfilFotos', '.perfil-definir-principal', function (evento) {
         evento.stopPropagation();
         tornarPrincipal(String($(this).data('id')));
     });
-    $(document).on('click', '#perfil-fechar-camera', fecharCamera);
-    $(document).on('click', '#perfil-capturar-foto', capturarFoto);
-    $(document).on('click', '#perfil-trocar-camera', function () {
+    $(document).on('click.perfilFotos', '#perfil-fechar-camera', fecharCamera);
+    $(document).on('click.perfilFotos', '#perfil-capturar-foto', capturarFoto);
+    $(document).on('click.perfilFotos', '#perfil-trocar-camera', function () {
         cameraPerfil = cameraPerfil === 'user' ? 'environment' : 'user';
         iniciarCamera();
     });
-    window.addEventListener('pagehide', function () {
+    function libertarRecursos() {
+        terminarArrasto(false);
         fecharMenu();
         esperas.forEach(function (espera) {
             window.clearTimeout(espera);
         });
         esperas.clear();
-        pararCamera();
+        fecharCamera();
         window.fotosPerfil.forEach(libertarUrl);
-    });
+    }
+    window.addEventListener('pagehide', libertarRecursos, { signal: visita.signal });
+    document.addEventListener('margot:page-leave', function () {
+        libertarRecursos();
+        visita.abort();
+        $(document).off('.perfilFotos');
+    }, { once: true, signal: visita.signal });
 })(window, document, jQuery);

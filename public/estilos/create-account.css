@@ -480,3 +480,22 @@ body.perfil-camera-aberta > header, body.perfil-camera-aberta > footer { display
     .perfil-foto-cartao.sem-previa { background: #2a2738; }
     .perfil-foto-cartao.sem-previa .perfil-foto-legenda { color: #ddd; }
 }
+/* Arrastar as fotos para mudar a ordem. */
+.perfil-foto-cartao {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+}
+.perfil-foto-cartao img { pointer-events: none; -webkit-user-drag: none; }
+#perfil-lista-fotos.a-ordenar { cursor: grabbing; }
+#perfil-lista-fotos.a-ordenar .perfil-foto-cartao { transition: transform 170ms ease; }
+#perfil-lista-fotos.a-ordenar .perfil-foto-cartao.a-arrastar {
+    z-index: 5;
+    transition: none;
+    transform: scale(1.06);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3);
+}
+@media (prefers-reduced-motion: reduce) {
+    #perfil-lista-fotos.a-ordenar .perfil-foto-cartao { transition: none; }
+}

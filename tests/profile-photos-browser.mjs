@@ -41,7 +41,7 @@ const editor = ({ native = false, photos = existing }) => `<!doctype html><html>
       convertFileSrc: (uri) => uri,
       registerPlugin: (name) => name === 'Camera' ? {
         chooseFromGallery: async (options) => { window.nativeCalls.push(options); return { results: [{ webPath: '/imagens/teste/nativa.png' }] }; },
-        takePhoto: async () => null
+        takePhoto: async (options) => { window.nativeCalls.push({ camara: true, ...options }); return { webPath: '/imagens/teste/nativa.png' }; }
       } : {}
     };` : ''}
   </script>
@@ -64,6 +64,12 @@ const editor = ({ native = false, photos = existing }) => `<!doctype html><html>
 const page = (main, css, js = '') => `<!doctype html><html><head>
   <meta name="viewport" content="width=device-width,initial-scale=1">${css.map((href) => `<link rel="stylesheet" href="${href}">`).join('')}
   </head><body>${main}${js}</body></html>`;
+
+// A mesma página dentro da navegação real da app, que troca o conteúdo sem recarregar.
+const inApp = (content) => `<!doctype html><html><head><title>Margot</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="/estilos/create-account.css"><script src="/js/jquery-4.0.0.js"></script></head><body>
+  <div data-margot-pagina>${content}</div><script src="/js/javascript-geral.js"></script></body></html>`;
 
 let readyF3 = false;
 let readyProfile = false;
@@ -90,6 +96,12 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/editar') return html(editor({ native: url.searchParams.get('native') === '1',
       photos: url.searchParams.get('seis') === '1'
         ? [1, 2, 3, 4, 5, 6].map((n) => ({ ...existing[0], id: 'f' + n })) : existing }));
+    if (url.pathname === '/app/editar') {
+      return html(inApp('<a id="sair" href="/app/outra">Sair</a>' + editor({}).split('<body>')[1].split('</body>')[0]
+        .replace('<script src="/js/camara-nativa.js"></script>', '')));
+    }
+    if (url.pathname === '/app/outra') return html(inApp('<a id="voltar" href="/app/editar?etapa=fotos">Fotos</a>'
+      + '<a id="gostos-link" href="/app/editar?etapa=gostos">Gostos</a>'));
     if (url.pathname === '/definicoes') return html(page(settings, ['/estilos/settings.css', '/estilos/daylies.css']));
     if (url.pathname === '/perfil') return html(page(profile, ['/estilos/profile.css', '/estilos/profile-photos.css'],
       '<script src="/js/profile-photos.js"></script>'));
@@ -324,6 +336,198 @@ try {
     await tab.waitForFunction(() => document.querySelector('#perfil-foto-0 img').getAttribute('src').endsWith('/a-preparar.webp'), null, { timeout: 8000 });
     assert.equal(await tab.locator('#perfil-foto-0 .perfil-foto-a-preparar').count(), 0);
     pass('perfil troca o placeholder pela foto nova');
+  }
+
+  // 11. Arrastar com o rato: a ordem muda, a primeira passa a principal, o menu não abre e a ordem é enviada.
+  const ids = async (tab) => (await tiles(tab)).map((card) => card.id.replace('existente-', ''));
+  const center = (tab, index) => tab.$$eval('.perfil-foto-cartao', (cards, i) => {
+    const box = cards[i].getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  }, index);
+  {
+    const tab = await newPage();
+    await tab.goto(base + '/editar?etapa=fotos&seis=1');
+    await tab.waitForSelector('.perfil-foto-cartao');
+    const drag = async (from, to, during) => {
+      const a = await center(tab, from);
+      const b = await center(tab, to);
+      await tab.mouse.move(a.x, a.y);
+      await tab.mouse.down();
+      await tab.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 });
+      await tab.mouse.move(b.x, b.y, { steps: 4 });
+      if (during) await during();
+      await tab.mouse.up();
+    };
+    await drag(4, 0, async () => {
+      assert.equal(await tab.locator('.perfil-foto-cartao.a-arrastar').count(), 1);
+      if (shots) await tab.screenshot({ path: `${shots}/arrastar-${engine}.png` });
+    });
+    assert.deepEqual(await ids(tab), ['f5', 'f1', 'f2', 'f3', 'f4', 'f6'], 'de trás para a principal');
+    assert.ok((await tiles(tab))[0].principal);
+    await tab.waitForTimeout(400);
+    assert.equal(await tab.locator('.perfil-foto-menu').count(), 0, 'largar não abre o menu');
+    await drag(1, 5);
+    assert.deepEqual(await ids(tab), ['f5', 'f2', 'f3', 'f4', 'f6', 'f1'], 'da frente para o fim');
+    await tab.waitForTimeout(400);
+    await tab.click('.perfil-foto-cartao >> nth=1');
+    assert.equal(await tab.locator('.perfil-foto-menu').count(), 1, 'tocar continua a abrir o menu');
+    await tab.click('.perfil-foto-menu-cancelar');
+    await Promise.all([tab.waitForURL('**/profile/' + MEMBER), tab.click('#fotos .guardar-secao')]);
+    const sent = posts.at(-1);
+    assert.deepEqual(sent['ordem_fotos[]'], ['f5', 'f2', 'f3', 'f4', 'f6', 'f1'].map((id) => 'existente:' + id));
+    assert.deepEqual([sent.fotos_alteradas, sent['fotos_remover[]'], sent['imagens[]']], [['1'], undefined, undefined]);
+    pass('arrastar com o rato e guardar a ordem');
+  }
+
+  // 12. Toque verdadeiro (só o Chrome o permite simular): manter premido arrasta, deslizar logo move a página.
+  if (engine === 'chromium') {
+    const context = await browser.newContext({ viewport: { width: 390, height: 560 }, hasTouch: true, isMobile: true });
+    const tab = await context.newPage();
+    await tab.goto(base + '/editar?etapa=fotos&seis=1');
+    await tab.waitForSelector('.perfil-foto-cartao');
+    const cdp = await context.newCDPSession(tab);
+    const touch = (type, point) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
+    const gesture = async (a, b, hold) => {
+      await touch('touchStart', a);
+      if (hold) await tab.waitForTimeout(hold);
+      for (let step = 1; step <= 8; step++) {
+        await touch('touchMove', { x: a.x + (b.x - a.x) * step / 8, y: a.y + (b.y - a.y) * step / 8 });
+      }
+      await touch('touchEnd');
+      await tab.waitForTimeout(400);
+    };
+    const scroll = () => tab.evaluate(() => window.scrollY);
+    const top = await scroll();
+    await gesture(await center(tab, 3), await center(tab, 0), 350);
+    assert.deepEqual(await ids(tab), ['f4', 'f1', 'f2', 'f3', 'f5', 'f6'], 'manter premido e arrastar');
+    assert.equal(await scroll(), top, 'a página não desliza com a foto na mão');
+    assert.equal(await tab.locator('.perfil-foto-menu').count(), 0);
+    const start = await center(tab, 4);
+    await gesture(start, { x: start.x, y: start.y - 200 }, 0);
+    assert.deepEqual(await ids(tab), ['f4', 'f1', 'f2', 'f3', 'f5', 'f6'], 'deslizar não muda a ordem');
+    assert.ok(await scroll() > top, 'deslizar sobre uma foto continua a mover a página');
+    pass('arrastar com o dedo sem prender o deslizar');
+  }
+
+  // 13. Uma foto que fica pronta a meio do gesto não estraga a ordem.
+  {
+    readyF3 = false;
+    const tab = await newPage();
+    await tab.goto(base + '/editar?etapa=fotos');
+    await tab.waitForSelector('.perfil-foto-cartao.a-preparar');
+    const a = await center(tab, 2);
+    const b = await center(tab, 0);
+    await tab.mouse.move(a.x, a.y);
+    await tab.mouse.down();
+    await tab.mouse.move(b.x, b.y, { steps: 5 });
+    readyF3 = true;
+    await tab.waitForTimeout(4500);
+    assert.equal(await tab.locator('.perfil-foto-cartao.a-arrastar').count(), 1, 'continua na mão');
+    await tab.mouse.up();
+    assert.deepEqual(await ids(tab), ['f3', 'f1', 'f2']);
+    assert.equal(await tab.locator('.a-preparar').count(), 0, 'foto pronta depois de largar');
+    pass('foto pronta a meio do gesto');
+  }
+
+  // 14. App: uma galeria que fechou sem responder não impede a câmara nativa nem cai na do navegador.
+  {
+    const tab = await newPage();
+    await tab.goto(base + '/editar?etapa=fotos&native=1');
+    await tab.waitForSelector('.perfil-foto-cartao');
+    await tab.evaluate(() => {
+      window.webCamera = 0;
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true,
+        value: { getUserMedia: async () => { window.webCamera++; throw new DOMException('', 'NotAllowedError'); } } });
+      const register = window.Capacitor.registerPlugin;
+      window.Capacitor.registerPlugin = (name) => ({ ...register(name), chooseFromGallery: () => new Promise(() => {}) });
+    });
+    await tab.click('#perfil-escolher-fotos');
+    await tab.click('#perfil-tirar-foto');
+    assert.equal(await tab.evaluate(() => window.nativeCalls.length), 0, 'toque imediato não abre duas vezes');
+    await tab.waitForTimeout(1100);
+    await tab.click('#perfil-tirar-foto');
+    await tab.waitForFunction(() => document.querySelectorAll('.perfil-foto-cartao').length === 4);
+    assert.deepEqual(await tab.evaluate(() => [window.nativeCalls.length, window.nativeCalls[0].camara, window.webCamera]), [1, true, 0]);
+    assert.equal(await tab.textContent('#perfil-fotos-erro'), '');
+    pass('app: a câmara abre mesmo depois de a galeria ficar presa');
+  }
+
+  // 15. Navegador: a mensagem diz o que fazer, e uma câmara que recusa a resolução abre na mesma.
+  {
+    const tab = await newPage();
+    await tab.goto(base + '/editar?etapa=fotos');
+    await tab.waitForSelector('.perfil-foto-cartao');
+    const fail = (name) => tab.evaluate((error) => Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+      getUserMedia: async (options) => {
+        if (error === 'OverconstrainedError' && options.video === true) return document.createElement('canvas').captureStream();
+        throw new DOMException('', error);
+      } } }), name);
+    for (const [name, text] of [['NotAllowedError', /está bloqueada/], ['NotFoundError', /nenhuma câmara/], ['NotReadableError', /outra aplicação/]]) {
+      await fail(name);
+      await tab.click('#perfil-tirar-foto');
+      await tab.waitForFunction((source) => new RegExp(source).test(document.querySelector('#perfil-fotos-erro').textContent), text.source);
+    }
+    if (engine === 'chromium') {
+      await fail('OverconstrainedError');
+      await tab.click('#perfil-tirar-foto');
+      await tab.waitForFunction(() => document.body.classList.contains('perfil-camera-aberta'));
+    }
+    pass('navegador: mensagens da câmara e segunda tentativa');
+  }
+
+  // 16. Entrar e sair da página sem recarregar a app: um toque continua a valer por um.
+  {
+    const tab = await newPage();
+    await tab.goto(base + '/app/editar?etapa=gostos');
+    await tab.waitForSelector('#gostos');
+    await tab.evaluate(() => {
+      window.semRecarregar = true;
+      window.pedidosCamera = 0;
+      window.streams = [];
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => {
+        window.pedidosCamera++;
+        await new Promise((r) => setTimeout(r, 60));
+        const canvas = document.createElement('canvas');
+        canvas.getContext('2d').fillRect(0, 0, 10, 10);
+        const stream = canvas.captureStream(10);
+        window.streams.push(stream);
+        return stream;
+      } } });
+    });
+    for (let visit = 2; visit <= 3; visit++) {
+      await tab.click('#sair');
+      await tab.waitForSelector('#voltar');
+      await tab.click('#voltar');
+      await tab.waitForSelector('#perfil-tirar-foto');
+      await tab.evaluate(() => { window.pedidosCamera = 0; window.streams = []; });
+      await tab.click('#perfil-tirar-foto');
+      await tab.waitForTimeout(700);
+      assert.deepEqual(await tab.evaluate(() => [window.semRecarregar, window.pedidosCamera,
+        document.body.classList.contains('perfil-camera-aberta'), document.querySelector('#perfil-fotos-erro').textContent,
+        window.streams.filter((stream) => stream.active).length]), [true, 1, true, '', 1], `câmara na ${visit}.ª visita`);
+      await tab.click('#perfil-fechar-camera');
+      assert.equal(await tab.evaluate(() => window.streams.filter((stream) => stream.active).length), 0, 'câmara desligada ao fechar');
+    }
+    // Dois pedidos seguidos: fica só o último, sem erro nem câmara esquecida ligada.
+    await tab.evaluate(() => { window.streams = []; const b = document.querySelector('#perfil-tirar-foto'); b.click(); b.click(); });
+    await tab.waitForTimeout(700);
+    assert.deepEqual(await tab.evaluate(() => [document.body.classList.contains('perfil-camera-aberta'),
+      document.querySelector('#perfil-fotos-erro').textContent, window.streams.filter((stream) => stream.active).length]), [true, '', 1]);
+    await tab.click('#perfil-fechar-camera');
+
+    await tab.click('#sair');
+    await tab.click('#gostos-link');
+    await tab.waitForSelector('#gostos');
+    await tab.evaluate(() => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.id = 'sugestao-teste';
+      button.dataset.sugerirGosto = 'Cinema';
+      document.querySelector('#gostos').prepend(button);
+      button.click();
+    });
+    assert.deepEqual(await tab.evaluate(() => window.createAccountDados.gostos), ['Café', 'Música', 'Cinema'], 'um toque escolhe o gosto');
+    pass('voltar à página sem recarregar: câmara e gostos');
   }
 
   assert.deepEqual(pageErrors, [], 'sem erros de JavaScript');

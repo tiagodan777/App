@@ -442,6 +442,19 @@
         carregarSugestoes(painel);
     }
 
+    // A app troca de página sem recarregar e volta a correr este ficheiro em cada visita:
+    // ao sair, tudo o que esta visita ligou é desligado, para um toque não valer por dois.
+    var visita = new AbortController();
+    var observador = null;
+
+    document.addEventListener('margot:page-leave', function () {
+        visita.abort();
+        observador?.disconnect();
+        painelAtual = null;
+        clearTimeout(pesquisaTimer);
+        pesquisaVersao++;
+    }, { once: true, signal: visita.signal });
+
     document.addEventListener('click', function (event) {
         var botao = event.target.closest('#gostos button');
 
@@ -464,13 +477,13 @@
         } else if (botao.hasAttribute('data-sugestoes-repetir')) {
             carregarSugestoes(painelAtual);
         }
-    });
+    }, { signal: visita.signal });
 
     document.addEventListener('input', function (event) {
         if (event.target.id === 'hobbie' && painelAtual) {
             pesquisar(event.target);
         }
-    });
+    }, { signal: visita.signal });
 
     document.addEventListener('keydown', function (event) {
         if (
@@ -481,14 +494,15 @@
             event.preventDefault();
             adicionar(event.target.value);
         }
-    });
+    }, { signal: visita.signal });
 
     function iniciar() {
         var form = document.getElementById('create-account-form');
 
         if (!form) return;
 
-        new MutationObserver(iniciarPainel).observe(form, {
+        observador = new MutationObserver(iniciarPainel);
+        observador.observe(form, {
             childList: true
         });
 
@@ -507,7 +521,7 @@
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', iniciar, {
-            once: true
+            once: true, signal: visita.signal
         });
     } else {
         iniciar();

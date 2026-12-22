@@ -2,7 +2,21 @@
     'use strict';
 
     var camera = null;
-    var operacaoEmCurso = false;
+    var operacaoAtual = null;
+    // Tempo para um toque repetido não abrir a câmara duas vezes.
+    var INTERVALO_TOQUES = 1000;
+
+    /*
+     * Se o ecrã nativo fechar sem responder, a operação ficaria "em curso" para sempre.
+     * Quem consegue tocar outra vez no botão já não o tem aberto, por isso o novo toque
+     * substitui a operação à espera. Só não a substitui enquanto se leem as fotos escolhidas.
+     */
+    function ocupado() {
+        return Boolean(
+            operacaoAtual &&
+            (operacaoAtual.aLer || Date.now() - operacaoAtual.inicio < INTERVALO_TOQUES)
+        );
+    }
 
     function estaNaAplicacaoNativa() {
         return Boolean(
@@ -145,24 +159,26 @@
     }
 
     async function executar(idInput, operacao) {
-        if (operacaoEmCurso) {
+        if (ocupado()) {
             return;
         }
-        operacaoEmCurso = true;
+        var esta = { inicio: Date.now(), aLer: false };
+        operacaoAtual = esta;
         try {
             var resultados = await operacao();
-            if (!resultados || !resultados.length) {
+            if (operacaoAtual !== esta || !resultados || !resultados.length) {
                 return;
             }
+            esta.aLer = true;
             var ficheiros = await converterResultados(resultados);
             colocarFicheirosNoInput(idInput, ficheiros);
         } catch (erro) {
-            if (!erroFoiCancelamento(erro)) {
+            if (operacaoAtual === esta && !erroFoiCancelamento(erro)) {
                 console.error('[Margot Camera]', erro);
                 mostrarErro(idInput, erro);
             }
         } finally {
-            operacaoEmCurso = false;
+            if (operacaoAtual === esta) operacaoAtual = null;
         }
     }
 
@@ -215,7 +231,6 @@
         function (evento) {
             if (
                 !estaNaAplicacaoNativa() ||
-                operacaoEmCurso ||
                 !evento.target ||
                 typeof evento.target.closest !== 'function'
             ) {

@@ -306,6 +306,17 @@
         });
     }
 
+    // A app troca de página sem recarregar e volta a correr este ficheiro em cada visita:
+    // ao sair, tudo o que esta visita ligou é desligado, para um toque não valer por dois.
+    var visita = new AbortController();
+    var observador = null;
+
+    document.addEventListener('margot:page-leave', function () {
+        visita.abort();
+        observador?.disconnect();
+        painelAtual = null;
+    }, { once: true, signal: visita.signal });
+
     document.addEventListener('change', function (event) {
         var painel = event.target.closest && event.target.closest('#situacao');
 
@@ -314,7 +325,7 @@
         toque();
         guardar();
         atualizarSituacao(painel);
-    });
+    }, { signal: visita.signal });
 
     // Sem escolha, o «Próximo» não avança (corre antes da navegação, que usa jQuery).
     document.addEventListener('click', function (event) {
@@ -328,7 +339,7 @@
         var aviso = document.querySelector('#situacao [data-situacao-aviso]');
 
         if (aviso) aviso.hidden = false;
-    }, true);
+    }, { capture: true, signal: visita.signal });
 
     document.addEventListener('click', function (event) {
         var botao = event.target.closest('#percurso [data-percurso-valor]');
@@ -344,13 +355,13 @@
                 if (!campo.contains(event.target)) fecharResultados(campo);
             });
         }
-    });
+    }, { signal: visita.signal });
 
     document.addEventListener('input', function (event) {
         var campo = event.target.closest && event.target.closest('#percurso [data-percurso-tipo]');
 
         if (campo && event.target.matches('input')) pesquisar(campo);
-    });
+    }, { signal: visita.signal });
 
     document.addEventListener('keydown', function (event) {
         var campo = event.target.closest && event.target.closest('#percurso [data-percurso-tipo]');
@@ -366,14 +377,15 @@
             guardar();
             event.target.blur();
         }
-    });
+    }, { signal: visita.signal });
 
     function iniciar() {
         var form = document.getElementById('create-account-form');
 
         if (!form) return;
 
-        new MutationObserver(iniciarPainel).observe(form, { childList: true });
+        observador = new MutationObserver(iniciarPainel);
+        observador.observe(form, { childList: true });
 
         // Com a resposta já dada (edição ou regresso), começa a carregar sem atrasar a navegação.
         preCarregar(situacaoAtual());
@@ -382,7 +394,7 @@
     }
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', iniciar, { once: true });
+        document.addEventListener('DOMContentLoaded', iniciar, { once: true, signal: visita.signal });
     } else {
         iniciar();
     }
