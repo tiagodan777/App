@@ -57,6 +57,19 @@ try {
     responderPerfilIndisponivel($twig);
 }
 
+if ($viewerId === $profileId) {
+    // Fotos que ficaram por preparar voltam ao worker; a sessão acompanha a foto principal.
+    if (array_filter(array_column($member['fotos'], 'pendente'))) {
+        $cms->getImage()->resumeProfilePhotos($profileId);
+    }
+
+    try {
+        $session->refreshProfilePhoto();
+    } catch (Throwable $error) {
+        error_log('[profile-session-photo] ' . $error->getMessage());
+    }
+}
+
 $connected = $viewerId !== $profileId
     ? $cms->getMemberConnection()->areConnected($viewerId, $profileId)
     : false;

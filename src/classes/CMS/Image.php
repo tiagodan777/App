@@ -28,6 +28,122 @@ class Image {
         $this->db = $db;
     }
 
+    // Nome com que uma foto de perfil fica depois de preparada (o worker grava sempre WebP).
+    public static function readyProfileName(string $filename): string {
+        $base = pathinfo(basename($filename), PATHINFO_FILENAME);
+        return $base === '' ? 'default.webp' : $base . '.webp';
+    }
+
+    /*
+     * Prepara as fotos pendentes do membro, por ordem (a principal primeiro).
+     * $budgetSeconds limita o tempo gasto (null = sem limite, como no worker);
+     * só começa uma foto nova enquanto houver tempo. $wait espera pela vez se outro
+     * processo estiver a preparar as fotos deste membro. Devolve quantas ficam pendentes.
+     */
+    public function processPendingProfilePhotos(string $memberId, ?float $budgetSeconds = null, bool $wait = true): int {
+        if (!class_exists(\Imagick::class)) {
+            return $this->pendingProfilePhotoCount($memberId);
+        }
+        $lock = $this->lockProfilePhotos($memberId, $wait);
+        if ($lock === false) {
+            return $this->pendingProfilePhotoCount($memberId);
+        }
+        $start = microtime(true);
+        $directory = APP_ROOT . '/public/imagens/fotos-perfil-temp/';
+        try {
+            do {
+                $progress = false;
+                foreach ($this->getUploadTemp($memberId) as $row) {
+                    if ($budgetSeconds !== null && microtime(true) - $start >= $budgetSeconds) {
+                        return $this->pendingProfilePhotoCount($memberId);
+                    }
+                    $name = basename((string) ($row['nome_arquivo'] ?? ''));
+                    if ($name === '' || !is_file($directory . $name)) {
+                        if (($row['status'] ?? null) === 'pendente' && $name !== '') {
+                            // Sem o ficheiro, nunca ficará pronta: sai do perfil e não fica à espera para sempre.
+                            error_log('Imagem temporária não encontrada: ' . $directory . $name);
+                            $this->db->runSQL(
+                                "UPDATE fotos_perfil SET status = 'erro'
+                                    WHERE id = :id AND membro_id = :member AND status = 'pendente'",
+                                ['id' => $row['id'], 'member' => $memberId]
+                            );
+                        }
+                        continue;
+                    }
+                    try {
+                        $this->createImage($memberId, $name, $directory . $name, 'perfil');
+                    } catch (Throwable $error) {
+                        error_log(sprintf(
+                            'Erro ao processar a foto %s do membro %s: %s',
+                            $name,
+                            $memberId,
+                            $error->getMessage()
+                        ));
+                    }
+                    $progress = true;
+                }
+                // Volta a ler: entretanto podem ter chegado fotos novas deste membro.
+            } while ($progress);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+        return $this->pendingProfilePhotoCount($memberId);
+    }
+
+    public function pendingProfilePhotoCount(string $memberId): int {
+        return (int) $this->db->runSQL(
+            "SELECT COUNT(*) FROM fotos_perfil WHERE membro_id = :id AND status = 'pendente'",
+            ['id' => $memberId]
+        )->fetchColumn();
+    }
+
+    /*
+     * Rede de segurança para fotos que ficaram pendentes (por exemplo, um worker que não arrancou):
+     * se ninguém as estiver a preparar, arranca o worker. Barato quando não há nada pendente.
+     */
+    public function resumeProfilePhotos(string $memberId): void {
+        if ($this->pendingProfilePhotoCount($memberId) === 0) {
+            return;
+        }
+        $lock = $this->lockProfilePhotos($memberId, false);
+        if ($lock === false) {
+            return;
+        }
+        flock($lock, LOCK_UN);
+        fclose($lock);
+        try {
+            $this->startProfileWorker($memberId);
+        } catch (Throwable $error) {
+            error_log('[profile-photos] ' . $error->getMessage());
+        }
+    }
+
+    /** @return resource|false */
+    private function lockProfilePhotos(string $memberId, bool $wait) {
+        $directory = APP_ROOT . '/var/lock';
+        try {
+            $this->garantirPasta($directory);
+        } catch (Throwable) {
+            return false;
+        }
+        $handle = @fopen($directory . '/profile-photos-' . hash('sha256', $memberId) . '.lock', 'c');
+        if ($handle === false) {
+            return false;
+        }
+        $deadline = microtime(true) + ($wait ? 120 : 0);
+        do {
+            if (flock($handle, LOCK_EX | LOCK_NB)) {
+                return $handle;
+            }
+            if ($wait) {
+                usleep(200000);
+            }
+        } while ($wait && microtime(true) < $deadline);
+        fclose($handle);
+        return false;
+    }
+
     public function getUploadTemp(string $memberId): array {
         return $this->db->runSQL(
             "SELECT id, nome_arquivo, membro_id, ordem, status
@@ -178,6 +294,10 @@ class Image {
     }
 
     public function deleteProfileFiles(array $filenames): void {
+        // Uma foto removida ainda pendente pode já ter a versão WebP (o worker estava a meio).
+        foreach ($filenames as $filename) {
+            $filenames[] = self::readyProfileName((string) $filename);
+        }
         $this->deleteFiles($filenames, [
             APP_ROOT . '/public/imagens/fotos-perfil-temp/',
             APP_ROOT . '/public/imagens/fotos-perfil/',
@@ -233,12 +353,20 @@ class Image {
             } else {
                 throw new InvalidArgumentException('Tipo de imagem inválido.');
             }
-            $this->db->runSQL(
+            $updated = $this->db->runSQL(
                 "UPDATE fotos_perfil
                     SET nome_arquivo = :new_name, status = 'completo'
                     WHERE membro_id = :member AND nome_arquivo = :old_name",
                 ['new_name' => $basename, 'member' => $memberId, 'old_name' => $filename]
             );
+            if ($type === 'perfil' && $updated->rowCount() === 0) {
+                // A foto foi removida enquanto era preparada: não deixa ficheiros órfãos.
+                foreach ($created as $path) {
+                    if (is_file($path)) {
+                        @unlink($path);
+                    }
+                }
+            }
         } catch (Throwable $error) {
             foreach ($created as $path) {
                 if (is_file($path)) {

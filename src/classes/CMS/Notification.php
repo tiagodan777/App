@@ -32,10 +32,9 @@ final class Notification {
         return $this->db->runSQL(
             "SELECT n.id, n.emissor_id, n.destinatario_id, n.tipo, n.lida, n.criada_em, n.lida_em, '{$direction}' AS
                 direcao, m.id AS outro_membro_id, COALESCE(NULLIF(TRIM(CONCAT(COALESCE(m.primeiro_nome, ''), ' ',
-                COALESCE(m.ultimo_nome, ''))), ''), 'Utilizador') AS outro_nome, COALESCE((SELECT fp.nome_arquivo
+                COALESCE(m.ultimo_nome, ''))), ''), 'Utilizador') AS outro_nome, COALESCE((SELECT CASE WHEN fp.status = 'pendente' THEN 'default.webp' ELSE fp.nome_arquivo END
                 FROM fotos_perfil fp
-                WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = m.id COLLATE utf8mb4_unicode_ci AND (fp.status =
-                'completo' OR fp.status IS NULL)
+                WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = m.id COLLATE utf8mb4_unicode_ci AND (fp.status IS NULL OR fp.status <> 'erro')
                 ORDER BY fp.ordem IS NULL ASC, fp.ordem ASC
                 LIMIT 1), 'default.webp') AS outro_foto
                 FROM notificacao n

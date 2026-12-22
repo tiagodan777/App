@@ -215,10 +215,9 @@ class WebSocket implements MessageComponentInterface {
 
     private function obterMembro(string $membroId): array|false {
         $sql = " SELECT m.id AS membro_id, CONCAT(m.primeiro_nome, ' ', m.ultimo_nome) AS nome, m.nascimento, COALESCE( (
-            SELECT fp.nome_arquivo
+            SELECT CASE WHEN fp.status = 'pendente' THEN 'default.webp' ELSE fp.nome_arquivo END
             FROM fotos_perfil AS fp
-            WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = m.id COLLATE utf8mb4_unicode_ci AND (fp.status =
-            'completo' OR fp.status IS NULL)
+            WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = m.id COLLATE utf8mb4_unicode_ci AND (fp.status IS NULL OR fp.status <> 'erro')
             ORDER BY fp.ordem IS NULL ASC, fp.ordem ASC
             LIMIT 1 ), 'default.webp' ) AS foto_perfil
             FROM membros AS m

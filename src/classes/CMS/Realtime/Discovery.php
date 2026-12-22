@@ -450,9 +450,9 @@ trait Discovery {
                 lm.localizacao_ativa, lm.visivel, lm.estado_versao, {$presenceColumns}
                 UNIX_TIMESTAMP(lm.atualizada_em) AS atualizada_em_epoch,
                 m.nascimento, CONCAT(m.primeiro_nome, ' ', m.ultimo_nome) AS nome,
-                COALESCE((SELECT fp.nome_arquivo FROM fotos_perfil fp
+                COALESCE((SELECT CASE WHEN fp.status = 'pendente' THEN 'default.webp' ELSE fp.nome_arquivo END FROM fotos_perfil fp
                     WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = m.id COLLATE utf8mb4_unicode_ci
-                      AND (fp.status = 'completo' OR fp.status IS NULL)
+                      AND (fp.status IS NULL OR fp.status <> 'erro')
                     ORDER BY fp.ordem IS NULL, fp.ordem, fp.id LIMIT 1), 'default.webp') AS foto_perfil
              FROM localizacao_membro lm
              INNER JOIN membros m ON m.id COLLATE utf8mb4_unicode_ci = lm.membro_id COLLATE utf8mb4_unicode_ci{$presenceJoin}

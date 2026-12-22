@@ -155,13 +155,31 @@ class Member {
         if (!$member) {
             return false;
         }
-        $member['fotos'] = $this->db->runSQL(
-            "SELECT id, nome_arquivo, ordem
-                FROM fotos_perfil
-                WHERE membro_id = :id AND ( status = 'completo' OR status IS NULL )
-                ORDER BY ordem IS NULL, ordem, id",
-            ['id' => $id]
-        )->fetchAll();
+        /*
+         * Fotos ainda a preparar entram na sua posição, com o placeholder em vez da imagem:
+         * assim nunca aparece uma foto antiga no lugar de uma nova.
+         * 'pronta' é o nome que a foto terá quando o worker a acabar.
+         */
+        $member['fotos'] = array_map(
+            static function (array $photo): array {
+                $pending = ($photo['status'] ?? null) === 'pendente';
+                $name = (string) $photo['nome_arquivo'];
+                return [
+                    'id' => $photo['id'],
+                    'nome_arquivo' => $pending ? 'default.webp' : $name,
+                    'ordem' => $photo['ordem'],
+                    'pendente' => $pending,
+                    'pronta' => $pending ? Image::readyProfileName($name) : $name
+                ];
+            },
+            $this->db->runSQL(
+                "SELECT id, nome_arquivo, ordem, status
+                    FROM fotos_perfil
+                    WHERE membro_id = :id AND ( status IS NULL OR status <> 'erro' )
+                    ORDER BY ordem IS NULL, ordem, id",
+                ['id' => $id]
+            )->fetchAll()
+        );
         $member['gostos'] = $this->db->runSQL(
             'SELECT h.nome
                 FROM hobbies h
@@ -172,7 +190,13 @@ class Member {
         )->fetchAll();
         $member += (new Percurso($this->db))->forMember($id);
         if (!$member['fotos']) {
-            $member['fotos'] = [['id' => null, 'nome_arquivo' => 'default.webp', 'ordem' => 1]];
+            $member['fotos'] = [[
+                'id' => null,
+                'nome_arquivo' => 'default.webp',
+                'ordem' => 1,
+                'pendente' => false,
+                'pronta' => 'default.webp'
+            ]];
         }
         return $member;
     }
@@ -386,9 +410,9 @@ class Member {
             return false;
         }
         $select = "SELECT m.id, m.primeiro_nome, m.ultimo_nome, m.nascimento, m.genero, m.objetivo, m.email, m.telefone,
-            m.password, m.adesao, m.bio, m.nome_seo, COALESCE( ( SELECT fp.nome_arquivo
+            m.password, m.adesao, m.bio, m.nome_seo, COALESCE( ( SELECT CASE WHEN fp.status = 'pendente' THEN 'default.webp' ELSE fp.nome_arquivo END
             FROM fotos_perfil fp
-            WHERE fp.membro_id = m.id AND ( fp.status = 'completo' OR fp.status IS NULL )
+            WHERE fp.membro_id = m.id AND ( fp.status IS NULL OR fp.status <> 'erro' )
             ORDER BY fp.ordem IS NULL, fp.ordem
             LIMIT 1 ), 'default.webp' ) AS foto_perfil
             FROM membros m

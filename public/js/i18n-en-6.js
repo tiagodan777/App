@@ -569,6 +569,18 @@
   "Invisível em casa. Ficar visível até saíres": "Invisible at home. Stay visible until you leave",
   "Visível até saíres de casa. Voltar a ficar invisível": "Visible until you leave home. Go invisible again",
   "Estás visível até saíres de casa.": "You're visible until you leave home.",
-  "Voltaste a ficar invisível em casa.": "You're invisible at home again."
+  "Voltaste a ficar invisível em casa.": "You're invisible at home again.",
+  "As tuas fotografias": "Your photos",
+  "Toca numa fotografia para a trocar. A primeira é a tua foto principal.": "Tap a photo to change it. The first one is your main photo.",
+  "Guardar fotografias": "Save photos",
+  "Trocar esta fotografia": "Change this photo",
+  "Foto escolhida": "Photo chosen",
+  "A preparar…": "Getting ready…",
+  "A preparar a fotografia…": "Getting your photo ready…",
+  "Já tens 6 fotografias. Toca numa para a trocar.": "You already have 6 photos. Tap one to change it.",
+  "Mudar fotografias": "Change photos",
+  "Trocar a foto principal, adicionar ou remover": "Change your main photo, add or remove",
+  "Nome, idade, gostos, descrição e permissões": "Name, age, interests, description and permissions",
+  "Fotos": "Photos"
 });
 })(window);

@@ -419,3 +419,64 @@ body.perfil-camera-aberta > header, body.perfil-camera-aberta > footer { display
 @media (prefers-reduced-motion: reduce) {
     ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }
+/* Fotos: tocar numa foto abre as ações; fotos a preparar e sem pré-visualização. */
+.perfil-foto-cartao { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.perfil-foto-cartao:focus-visible { outline: 3px solid #7657ff; outline-offset: 2px; }
+.perfil-foto-legenda {
+    position: absolute;
+    inset: 0;
+    display: none;
+    padding: 8px;
+    color: #555;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-align: center;
+    justify-content: center;
+    align-items: center;
+}
+.perfil-foto-cartao.sem-previa { background: #f1eefc; }
+.perfil-foto-cartao.sem-previa .perfil-foto-legenda { display: flex; }
+.perfil-foto-cartao.a-preparar img { opacity: 0.55; }
+.perfil-foto-cartao.a-preparar .perfil-foto-legenda {
+    display: flex;
+    inset: auto 6px 34px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.62);
+    color: #fff;
+}
+.perfil-foto-cartao.principal.a-preparar .perfil-foto-legenda { bottom: 36px; }
+.perfil-foto-menu { position: fixed; z-index: 100000; inset: 0; display: flex; align-items: flex-end; justify-content: center; }
+.perfil-foto-menu-fundo { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.38); }
+.perfil-foto-menu-painel {
+    position: relative;
+    width: min(100%, 520px);
+    padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+    border-radius: 24px 24px 0 0;
+    background: #fff;
+    display: grid;
+    gap: 8px;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.18);
+}
+.perfil-foto-menu-painel button {
+    min-height: 52px;
+    border: 0;
+    border-radius: 16px;
+    background: #f3f3f5;
+    color: #17171b;
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.perfil-foto-menu-painel .perfil-foto-menu-trocar { background: #e32636; color: #fff; }
+.perfil-foto-menu-painel .perfil-foto-menu-remover { color: #b4233c; }
+.perfil-foto-menu-painel .perfil-foto-menu-cancelar { background: transparent; }
+@media (prefers-color-scheme: dark) {
+    .perfil-foto-menu-painel { background: #1c1c21; }
+    .perfil-foto-menu-painel button { background: #2a2a31; color: #f4f4f6; }
+    .perfil-foto-menu-painel .perfil-foto-menu-remover { color: #ff929f; }
+    .perfil-foto-menu-painel .perfil-foto-menu-cancelar { background: transparent; }
+    .perfil-foto-cartao.sem-previa { background: #2a2738; }
+    .perfil-foto-cartao.sem-previa .perfil-foto-legenda { color: #ddd; }
+}

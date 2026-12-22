@@ -10,6 +10,10 @@
     let cameraPerfil = 'user';
     let capturaEmCurso = false;
     let fotosAlteradas = false;
+    // Foto que a próxima escolha da galeria ou da câmara vai substituir (tocar numa foto → Trocar).
+    let substituirId = null;
+    let menuFotoId = null;
+    const esperas = new Map();
 
     function elementos() {
         return {
@@ -67,6 +71,7 @@
                 id: 'existente-' + dbId,
                 dbId: dbId,
                 existente: true,
+                pendente: foto.pendente === true,
                 file: null,
                 url: String(foto.url || ''),
                 fallback: String(foto.fallback || '/imagens/fotos-perfil/default.webp')
@@ -80,9 +85,55 @@
         }
     }
 
+    function indiceDaFoto(id) {
+        return window.fotosPerfil.findIndex(function (foto) {
+            return foto.id === id;
+        });
+    }
+
+    function novaFoto(file) {
+        return {
+            id: gerarId(),
+            existente: false,
+            file: file,
+            url: URL.createObjectURL(file),
+            fallback: ''
+        };
+    }
+
+    // A primeira imagem escolhida fica no lugar da foto a trocar; as restantes juntam-se no fim.
+    function substituirFoto(id, ficheiros) {
+        const indice = indiceDaFoto(id);
+        const primeira = ficheiros.findIndex(eImagem);
+        if (indice === -1 || primeira === -1) {
+            return ficheiros;
+        }
+        const antiga = window.fotosPerfil[indice];
+        if (antiga.existente) {
+            fotosRemovidas.add(antiga.dbId);
+        }
+        pararEspera(antiga.id);
+        libertarUrl(antiga);
+        window.fotosPerfil.splice(indice, 1, novaFoto(ficheiros[primeira]));
+        fotosAlteradas = true;
+        return ficheiros.filter(function (_, posicao) {
+            return posicao !== primeira;
+        });
+    }
+
     function adicionarFicheiros(files) {
         mostrarErro('');
-        const ficheiros = Array.from(files || []);
+        let ficheiros = Array.from(files || []);
+        const alvo = substituirId;
+        substituirId = null;
+        if (alvo) {
+            const antes = ficheiros.length;
+            ficheiros = substituirFoto(alvo, ficheiros);
+            if (ficheiros.length < antes && !ficheiros.length) {
+                renderizar();
+                return;
+            }
+        }
         const vagas = MAX_FOTOS - window.fotosPerfil.length;
         let adicionou = false;
         let ignorouTipo = false;
@@ -100,20 +151,18 @@
                 );
             });
             if (repetida) continue;
-            window.fotosPerfil.push({
-                id: gerarId(),
-                existente: false,
-                file: file,
-                url: URL.createObjectURL(file),
-                fallback: ''
-            });
+            window.fotosPerfil.push(novaFoto(file));
             adicionou = true;
         }
-        if (adicionou) {
+        if (adicionou || alvo) {
             fotosAlteradas = true;
         }
         if (ficheiros.length > vagas) {
-            mostrarErro('Podes adicionar no máximo 6 fotografias.');
+            mostrarErro(
+                window.fotosPerfil.length >= MAX_FOTOS
+                    ? 'Já tens 6 fotografias. Toca numa para a trocar.'
+                    : 'Podes adicionar no máximo 6 fotografias.'
+            );
         } else if (ignorouTipo) {
             mostrarErro('Uma das fotografias não tem um formato suportado.');
         }
@@ -129,6 +178,7 @@
         if (foto.existente) {
             fotosRemovidas.add(foto.dbId);
         }
+        pararEspera(foto.id);
         libertarUrl(foto);
         window.fotosPerfil.splice(indice, 1);
         fotosAlteradas = true;
@@ -159,17 +209,88 @@
         return botao;
     }
 
+    function pararEspera(id) {
+        const espera = esperas.get(id);
+        if (espera) {
+            window.clearTimeout(espera);
+            esperas.delete(id);
+        }
+    }
+
+    // Foto já guardada mas ainda a preparar no servidor: troca-a quando a versão final existir.
+    function esperarFotoPronta(foto, tentativa) {
+        if (esperas.has(foto.id) || tentativa > 72) return;
+        esperas.set(foto.id, window.setTimeout(function () {
+            esperas.delete(foto.id);
+            const sonda = new Image();
+            sonda.onload = function () {
+                if (indiceDaFoto(foto.id) === -1) return;
+                foto.pendente = false;
+                renderizar();
+            };
+            sonda.onerror = function () {
+                if (indiceDaFoto(foto.id) !== -1) esperarFotoPronta(foto, tentativa + 1);
+            };
+            sonda.src = foto.url + (foto.url.indexOf('?') === -1 ? '?' : '&') + 'preparada=' + tentativa;
+        }, tentativa === 0 ? 1200 : 2500));
+    }
+
+    /*
+     * Alguns formatos (HEIC fora do Safari) não se desenham a partir do ficheiro.
+     * Tenta descodificar de outra forma; se não der, mostra o cartão "Foto escolhida",
+     * nunca o avatar por omissão, que parecia uma foto perdida.
+     */
+    async function previaAlternativa(foto, imagem, cartao) {
+        try {
+            if (foto.file && typeof window.createImageBitmap === 'function') {
+                const bitmap = await window.createImageBitmap(foto.file);
+                const escala = Math.min(1, 600 / Math.max(bitmap.width, bitmap.height));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, Math.round(bitmap.width * escala));
+                canvas.height = Math.max(1, Math.round(bitmap.height * escala));
+                canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+                if (typeof bitmap.close === 'function') bitmap.close();
+                imagem.src = canvas.toDataURL('image/jpeg', 0.85);
+                return;
+            }
+        } catch (erro) {
+            /* Sem descodificador neste navegador: o servidor converte na mesma. */
+        }
+        cartao.classList.add('sem-previa');
+        imagem.removeAttribute('src');
+        imagem.hidden = true;
+    }
+
     function criarCartao(foto, indice) {
         const cartao = document.createElement('article');
-        cartao.className = 'perfil-foto-cartao' + (indice === 0 ? ' principal' : '');
+        cartao.className =
+            'perfil-foto-cartao' + (indice === 0 ? ' principal' : '') + (foto.pendente ? ' a-preparar' : '');
         cartao.dataset.id = foto.id;
+        cartao.tabIndex = 0;
+        cartao.setAttribute('role', 'button');
+        cartao.setAttribute(
+            'aria-label',
+            (indice === 0 ? 'Foto principal' : 'Foto ' + (indice + 1)) + '. Toca para trocar, tornar principal ou remover.'
+        );
         const imagem = document.createElement('img');
-        imagem.src = foto.url;
-        imagem.alt = indice === 0 ? 'Foto principal' : 'Foto de perfil ' + (indice + 1);
-        imagem.onerror = function () {
-            this.onerror = null;
-            this.src = foto.fallback || '/imagens/fotos-perfil/default.webp';
-        };
+        imagem.alt = '';
+        if (foto.pendente) {
+            imagem.src = '/imagens/fotos-perfil/default.webp';
+            esperarFotoPronta(foto, 0);
+        } else {
+            imagem.src = foto.url;
+            imagem.onerror = function () {
+                this.onerror = null;
+                if (foto.existente) {
+                    this.src = foto.fallback || '/imagens/fotos-perfil/default.webp';
+                } else {
+                    previaAlternativa(foto, this, cartao);
+                }
+            };
+        }
+        const legenda = document.createElement('span');
+        legenda.className = 'perfil-foto-legenda';
+        legenda.textContent = foto.pendente ? 'A preparar…' : 'Foto escolhida';
         const remover = document.createElement('button');
         remover.type = 'button';
         remover.className = 'perfil-remover-foto';
@@ -180,7 +301,7 @@
             '<line x1="18" y1="6" x2="6" y2="18"></line>' +
             '<line x1="6" y1="6" x2="18" y2="18"></line>' +
             '</svg>';
-        cartao.append(imagem, remover);
+        cartao.append(imagem, legenda, remover);
         if (indice === 0) {
             const etiqueta = document.createElement('span');
             etiqueta.className = 'perfil-foto-principal';
@@ -342,12 +463,48 @@
         }
     }
 
+    function fecharMenu() {
+        menuFotoId = null;
+        document.querySelectorAll('.perfil-foto-menu').forEach(function (menu) {
+            menu.remove();
+        });
+    }
+
+    // Tocar numa foto abre as ações dessa foto, com "Trocar" em primeiro.
+    function abrirMenu(id) {
+        const indice = indiceDaFoto(id);
+        if (indice === -1) return;
+        fecharMenu();
+        menuFotoId = id;
+        const menu = document.createElement('div');
+        menu.className = 'perfil-foto-menu';
+        menu.setAttribute('role', 'dialog');
+        menu.setAttribute('aria-modal', 'true');
+        menu.setAttribute('aria-label', indice === 0 ? 'Foto principal' : 'Foto ' + (indice + 1));
+        menu.innerHTML =
+            '<div class="perfil-foto-menu-fundo" data-perfil-menu-fechar></div>' +
+            '<div class="perfil-foto-menu-painel">' +
+            '<button type="button" class="perfil-foto-menu-trocar" data-perfil-trocar>Trocar esta fotografia</button>' +
+            (indice === 0
+                ? ''
+                : '<button type="button" data-perfil-menu-principal>Tornar principal</button>') +
+            '<button type="button" class="perfil-foto-menu-remover" data-perfil-menu-remover>Remover</button>' +
+            '<button type="button" class="perfil-foto-menu-cancelar" data-perfil-menu-fechar>Cancelar</button>' +
+            '</div>';
+        document.body.appendChild(menu);
+        const trocar = menu.querySelector('[data-perfil-trocar]');
+        if (trocar) trocar.focus();
+    }
+
     function abrirGaleria() {
         const input = elementos().input;
         if (input) input.click();
     }
     window.inicializarEtapaFotos = renderizar;
-    window.pararCameraPerfil = fecharCamera;
+    window.pararCameraPerfil = function () {
+        fecharMenu();
+        fecharCamera();
+    };
     window.validarFotosPerfil = function () {
         mostrarErro('');
         return true;
@@ -374,6 +531,49 @@
         });
     };
     inicializarExistentes();
+    /*
+     * Corre antes de camara-nativa.js (que trata estes toques na app e os interrompe):
+     * decide se a próxima foto escolhida substitui uma foto ou se junta às outras.
+     */
+    window.addEventListener(
+        'click',
+        function (evento) {
+            const alvo = evento.target && typeof evento.target.closest === 'function' ? evento.target : null;
+            if (!alvo) return;
+            if (alvo.closest('[data-perfil-trocar]')) {
+                substituirId = menuFotoId;
+                window.setTimeout(fecharMenu, 0);
+                return;
+            }
+            if (alvo.closest('#perfil-tirar-foto, #perfil-escolher-fotos, .perfil-foto-placeholder')) {
+                substituirId = null;
+            }
+        },
+        true
+    );
+    $(document).on('click', '[data-perfil-trocar]', abrirGaleria);
+    $(document).on('click', '[data-perfil-menu-fechar]', fecharMenu);
+    $(document).on('click', '[data-perfil-menu-principal]', function () {
+        const id = menuFotoId;
+        fecharMenu();
+        if (id) tornarPrincipal(id);
+    });
+    $(document).on('click', '[data-perfil-menu-remover]', function () {
+        const id = menuFotoId;
+        fecharMenu();
+        if (id) removerFoto(id);
+    });
+    $(document).on('click', '.perfil-foto-cartao', function () {
+        abrirMenu(String(this.dataset.id || ''));
+    });
+    $(document).on('keydown', '.perfil-foto-cartao', function (evento) {
+        if (evento.target !== this || (evento.key !== 'Enter' && evento.key !== ' ')) return;
+        evento.preventDefault();
+        abrirMenu(String(this.dataset.id || ''));
+    });
+    $(document).on('keydown', function (evento) {
+        if (evento.key === 'Escape' && menuFotoId) fecharMenu();
+    });
     $(document).on('click', '#perfil-tirar-foto', iniciarCamera);
     $(document).on(
         'click',
@@ -403,6 +603,11 @@
         iniciarCamera();
     });
     window.addEventListener('pagehide', function () {
+        fecharMenu();
+        esperas.forEach(function (espera) {
+            window.clearTimeout(espera);
+        });
+        esperas.clear();
         pararCamera();
         window.fotosPerfil.forEach(libertarUrl);
     });

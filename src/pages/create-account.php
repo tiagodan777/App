@@ -105,18 +105,22 @@ if ($method !== 'POST') {
         ];
 
         foreach ($current['fotos'] ?? [] as $photo) {
-            if (
-                empty($photo['id'])
-                || ($photo['nome_arquivo'] ?? '') === 'default.webp'
-            ) {
+            if (empty($photo['id'])) {
                 continue;
             }
 
-            $name = basename((string) $photo['nome_arquivo']);
+            // Uma foto ainda a preparar aparece no seu lugar e é trocada quando ficar pronta.
+            $pending = !empty($photo['pendente']);
+            $name = basename((string) ($photo['pronta'] ?? $photo['nome_arquivo']));
+
+            if ($name === 'default.webp') {
+                continue;
+            }
 
             $photos[] = [
                 'id' => (string) $photo['id'],
                 'nome' => $name,
+                'pendente' => $pending,
                 'url' => $base
                     . 'imagens/fotos-perfil-originais/'
                     . rawurlencode($name),
@@ -124,6 +128,10 @@ if ($method !== 'POST') {
                     . 'imagens/fotos-perfil/'
                     . rawurlencode($name)
             ];
+        }
+
+        if (array_filter(array_column($photos, 'pendente'))) {
+            $cms->getImage()->resumeProfilePhotos($memberId);
         }
     }
 
@@ -295,10 +303,37 @@ if ($oldPhotos) {
 }
 
 if ($newPhotos) {
+    /*
+     * As fotos novas ficam prontas já neste pedido, a principal primeiro, enquanto houver tempo.
+     * O que faltar passa para o worker; até lá, o perfil mostra o placeholder no lugar delas.
+     */
+    $remaining = count($newPhotos);
+
     try {
-        $image->startProfileWorker($savedId);
+        ignore_user_abort(true);
+        $remaining = $image->processPendingProfilePhotos(
+            $savedId,
+            defined('PROFILE_PHOTO_INLINE_SECONDS') ? (float) PROFILE_PHOTO_INLINE_SECONDS : 6.0,
+            false
+        );
     } catch (Throwable $error) {
-        error_log('[create-account-worker] ' . $error->getMessage());
+        error_log('[create-account-photos] ' . $error->getMessage());
+    }
+
+    if ($remaining > 0) {
+        try {
+            $image->startProfileWorker($savedId);
+        } catch (Throwable $error) {
+            error_log('[create-account-worker] ' . $error->getMessage());
+        }
+    }
+}
+
+if ($editing && $photosChanged) {
+    try {
+        $session->refreshProfilePhoto();
+    } catch (Throwable $error) {
+        error_log('[create-account-session-photo] ' . $error->getMessage());
     }
 }
 

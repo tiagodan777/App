@@ -42,10 +42,9 @@ final class Safety {
     public function blockedUsers(string $memberId): array {
         $members = $this->db->runSQL(
             "SELECT m.id, COALESCE(NULLIF(TRIM(CONCAT(COALESCE(m.primeiro_nome, ''), ' ', COALESCE(m.ultimo_nome,
-                ''))), ''), 'Utilizador') AS nome, COALESCE((SELECT fp.nome_arquivo
+                ''))), ''), 'Utilizador') AS nome, COALESCE((SELECT CASE WHEN fp.status = 'pendente' THEN 'default.webp' ELSE fp.nome_arquivo END
                 FROM fotos_perfil fp
-                WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = m.id COLLATE utf8mb4_unicode_ci AND (fp.status =
-                'completo' OR fp.status IS NULL)
+                WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = m.id COLLATE utf8mb4_unicode_ci AND (fp.status IS NULL OR fp.status <> 'erro')
                 ORDER BY fp.ordem IS NULL ASC, fp.ordem ASC, fp.id ASC
                 LIMIT 1), 'default.webp') AS foto
                 FROM bloqueados b

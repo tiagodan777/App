@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="{{ doc_root }}estilos/profile-responsive.css?v=20260916" data-margot-page-style>
 <link rel="stylesheet" href="{{ doc_root }}estilos/profile-actions.css?v=20261015-alinhamento-1" data-margot-page-style>
 <link rel="stylesheet" href="{{ doc_root }}estilos/today.css?v=20261017-menu1" data-margot-page-style>
-<link rel="stylesheet" href="{{ doc_root }}estilos/profile-photos.css?v=20261008-1" data-margot-page-style>
+<link rel="stylesheet" href="{{ doc_root }}estilos/profile-photos.css?v=20261221-fotos" data-margot-page-style>
 <link rel="stylesheet" href="{{ doc_root }}estilos/profile-tastes.css?v=20261213" data-margot-page-style>
 <link rel="stylesheet" href="{{ doc_root }}estilos/profile-percurso.css?v=20261216-quebra" data-margot-page-style>
 <link rel="stylesheet" href="{{ doc_root }}estilos/profile-acoes-pilula.css?v=20261216-legendas" data-margot-page-style>
@@ -30,7 +30,8 @@
 {% block content %}
 {% set fotos = membro.fotos|default([]) %}
 {% set primeira_foto_nome = fotos[0].nome_arquivo|default('') %}
-{% set sem_foto = fotos|length == 0 or (fotos|length == 1 and primeira_foto_nome == 'default.webp') %}
+{# Uma foto ainda a preparar conta como foto: aparece o placeholder no lugar dela, nunca a anterior. #}
+{% set sem_foto = fotos|length == 0 or (fotos|length == 1 and primeira_foto_nome == 'default.webp' and not fotos[0].pendente|default(false)) %}
 {% set total_fotos = sem_foto ? 0 : fotos|length %}
 {% set total_slides = total_fotos > 0 ? total_fotos : 1 %}
 {% set perfil_proprio = membro.id == session.id %}
@@ -94,13 +95,23 @@
             </div>
 
             {% if perfil_proprio %}
-                <a href="{{ doc_root }}settings" class="perfil-editar" aria-label="Editar perfil">
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"></path>
-                        <path d="m13.5 6.5 4 4"></path>
-                    </svg>
-                    <span>Editar</span>
-                </a>
+                <div class="perfil-topo-acoes">
+                    <a href="{{ doc_root }}create-account?editar=1&amp;etapa=fotos" class="perfil-editar perfil-editar--fotos" aria-label="Mudar as fotografias">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.7l1.4-2h4.8l1.4 2h1.7A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5v-8Z"></path>
+                            <circle cx="12" cy="12.4" r="3.3"></circle>
+                        </svg>
+                        <span>Fotos</span>
+                    </a>
+
+                    <a href="{{ doc_root }}settings" class="perfil-editar" aria-label="Editar perfil">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"></path>
+                            <path d="m13.5 6.5 4 4"></path>
+                        </svg>
+                        <span>Editar</span>
+                    </a>
+                </div>
             {% endif %}
         </header>
 
@@ -121,10 +132,24 @@
                             {% for foto in fotos %}
                                 <figure
                                     id="perfil-foto-{{ loop.index0 }}"
-                                    class="perfil-slide"
+                                    class="perfil-slide{% if foto.pendente|default(false) %} perfil-slide--a-preparar{% endif %}"
                                     data-indice="{{ loop.index0 }}"
                                     aria-hidden="{{ loop.first ? 'false' : 'true' }}"
                                 >
+                                    {% if foto.pendente|default(false) %}
+                                    {# Placeholder até a foto ficar pronta; profile-photos.js troca-a sem recarregar. #}
+                                    <img
+                                        src="{{ doc_root }}imagens/fotos-perfil/default.webp"
+                                        data-foto-a-preparar="{{ doc_root }}imagens/fotos-perfil-originais/{{ foto.pronta }}"
+                                        alt="Fotografia {{ loop.index }} de {{ membro.nome }}, a preparar"
+                                        decoding="async"
+                                        loading="eager"
+                                        draggable="false"
+                                    >
+                                    {% if perfil_proprio %}
+                                    <figcaption class="perfil-foto-a-preparar" aria-live="polite">A preparar a fotografia…</figcaption>
+                                    {% endif %}
+                                    {% else %}
                                     <img
                                         src="{{ doc_root }}imagens/fotos-perfil-originais/{{ foto.nome_arquivo }}"
                                         data-fallback="{{ doc_root }}imagens/fotos-perfil/{{ foto.nome_arquivo }}"
@@ -136,6 +161,7 @@
                                         fetchpriority="{{ loop.first ? 'high' : 'auto' }}"
                                         draggable="false"
                                     >
+                                    {% endif %}
                                 </figure>
                             {% endfor %}
                         {% else %}
@@ -675,7 +701,7 @@ window.webSocketUrl = window.location.protocol === 'https:'
 </script>
 
 <script
-    src="{{ doc_root }}js/profile-photos.js?v=20261008-1"
+    src="{{ doc_root }}js/profile-photos.js?v=20261221-fotos"
     onerror="document.querySelectorAll('[data-perfil-foto-pendente]').forEach(function (img) { img.removeAttribute('data-perfil-foto-pendente'); });"
 ></script>
 

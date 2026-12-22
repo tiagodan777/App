@@ -694,10 +694,9 @@ final class PushNotification {
      */
     private function memberPreview(string $memberId): array {
         $statement = $this->db->prepare("SELECT COALESCE( NULLIF( TRIM( CONCAT( primeiro_nome, ' ', ultimo_nome ) ), '' ), 'Alguém' ) AS nome,
-            COALESCE( ( SELECT fp.nome_arquivo
+            COALESCE( ( SELECT CASE WHEN fp.status = 'pendente' THEN 'default.webp' ELSE fp.nome_arquivo END
             FROM fotos_perfil AS fp
-            WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = membros.id COLLATE utf8mb4_unicode_ci AND ( fp.status =
-            'completo' OR fp.status IS NULL )
+            WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = membros.id COLLATE utf8mb4_unicode_ci AND (fp.status IS NULL OR fp.status <> 'erro')
             ORDER BY fp.ordem IS NULL ASC, fp.ordem ASC, fp.id ASC
             LIMIT 1 ), 'default.webp' ) AS foto
             FROM membros

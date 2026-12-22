@@ -45,9 +45,15 @@
     </div>
 
     <div id="perfil-fotos-conteudo">
-        <h1>{{ modo_edicao ? 'Atualiza as tuas fotografias' : 'Mostra quem és' }}</h1>
+        <h1>{{ modo_edicao ? 'As tuas fotografias' : 'Mostra quem és' }}</h1>
 
-        <p class="perfil-fotos-explicacao">Adiciona até 6 fotografias. A primeira será a tua foto principal.</p>
+        <p class="perfil-fotos-explicacao">
+            {% if modo_edicao %}
+                Toca numa fotografia para a trocar. A primeira é a tua foto principal.
+            {% else %}
+                Adiciona até 6 fotografias. A primeira será a tua foto principal.
+            {% endif %}
+        </p>
 
         <input
             type="file"
@@ -89,7 +95,7 @@
                     Voltar à lista
                 </a>
 
-                <button type="submit" class="proximo guardar-secao">Guardar e sair</button>
+                <button type="submit" class="proximo guardar-secao">Guardar fotografias</button>
             {% else %}
                 <a data-etapa="#descricao" class="anterior">
                     Anterior

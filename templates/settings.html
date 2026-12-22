@@ -5,7 +5,7 @@
 {% block styles %}
     <link
         rel="stylesheet"
-        href="{{ doc_root }}estilos/settings.css?v=20261213-casa-1"
+        href="{{ doc_root }}estilos/settings.css?v=20261221-perfil"
         data-margot-page-style
     >
 {% endblock %}
@@ -13,6 +13,60 @@
 {% block content %}
     <main class="definicoes-pagina">
         <h1>Definições</h1>
+
+        <section class="settings-perfil" aria-label="O teu perfil">
+            <a class="settings-perfil-fotos" href="{{ doc_root }}create-account?editar=1&amp;etapa=fotos">
+                <img
+                    src="{{ doc_root }}imagens/fotos-perfil/{{ session.foto_perfil|default('default.webp')|e('url') }}"
+                    alt=""
+                    width="64"
+                    height="64"
+                    onerror="this.onerror=null;this.src='{{ doc_root }}imagens/fotos-perfil/default.webp'"
+                >
+
+                <span>
+                    <strong>Mudar fotografias</strong>
+                    <small>Trocar a foto principal, adicionar ou remover</small>
+                </span>
+
+                <span aria-hidden="true">›</span>
+            </a>
+
+            <a class="settings-perfil-dados" href="{{ doc_root }}create-account?editar=1">
+                <span class="settings-perfil-icone" aria-hidden="true">✎</span>
+
+                <span>
+                    <strong>Editar perfil</strong>
+                    <small>Nome, idade, gostos, descrição e permissões</small>
+                </span>
+
+                <span aria-hidden="true">›</span>
+            </a>
+        </section>
+
+        <nav aria-label="Definições da conta">
+            <ul>
+                <li>
+                    <a href="{{ doc_root }}blocked-users">
+                        <img
+                            src="{{ doc_root }}imagens/icones/block.png"
+                            alt=""
+                        >
+                        Utilizadores Bloqueados
+                    </a>
+                </li>
+
+                <li>
+                    <a href="{{ doc_root }}support">
+                        <img
+                            src="{{ doc_root }}imagens/icones/support.png"
+                            alt=""
+                        >
+                        Contactar o Suporte
+                    </a>
+                </li>
+            </ul>
+        </nav>
 
         <a
             class="settings-invite"
@@ -98,38 +152,8 @@
             <p class="home-settings-message" data-home-message role="status"></p>
         </section>
 
-        <nav aria-label="Definições da conta">
+        <nav class="definicoes-fim" aria-label="Sair e apagar a conta">
             <ul>
-                <li>
-                    <a href="{{ doc_root }}create-account?editar=1">
-                        <img
-                            src="{{ doc_root }}imagens/icones/user.png"
-                            alt="Ícone de utilizador"
-                        >
-                        Informações Pessoais e Permissões
-                    </a>
-                </li>
-
-                <li>
-                    <a href="{{ doc_root }}blocked-users">
-                        <img
-                            src="{{ doc_root }}imagens/icones/block.png"
-                            alt=""
-                        >
-                        Utilizadores Bloqueados
-                    </a>
-                </li>
-
-                <li>
-                    <a href="{{ doc_root }}support">
-                        <img
-                            src="{{ doc_root }}imagens/icones/support.png"
-                            alt=""
-                        >
-                        Contactar o Suporte
-                    </a>
-                </li>
-
                 <li>
                     <a href="{{ doc_root }}profile-delete">
                         <img

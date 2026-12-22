@@ -94,6 +94,48 @@
         });
     });
 
+    /*
+     * Fotos ainda a preparar: o placeholder fica até a versão final existir.
+     * Tenta de 2,5 em 2,5 segundos durante 3 minutos e troca a imagem sem recarregar o perfil.
+     */
+    faixa.querySelectorAll('img[data-foto-a-preparar]').forEach(function (imagem) {
+        var destino = imagem.getAttribute('data-foto-a-preparar');
+        var tentativas = 0;
+        var temporizador = null;
+
+        function tentar() {
+            temporizador = null;
+            if (!ativo) return;
+            tentativas++;
+
+            var sonda = new Image();
+            sonda.onload = function () {
+                if (!ativo) return;
+                imagem.src = destino;
+                imagem.removeAttribute('data-foto-a-preparar');
+                var slide = imagem.closest('.perfil-slide');
+                if (slide) {
+                    slide.classList.remove('perfil-slide--a-preparar');
+                    var legenda = slide.querySelector('.perfil-foto-a-preparar');
+                    if (legenda) legenda.remove();
+                }
+            };
+            sonda.onerror = function () {
+                if (ativo && tentativas < 72) {
+                    temporizador = window.setTimeout(tentar, 2500);
+                }
+            };
+            // O parâmetro evita reaproveitar uma resposta 404 guardada pelo WebView.
+            sonda.src = destino + (destino.indexOf('?') === -1 ? '?' : '&') + 'preparada=' + tentativas;
+        }
+
+        temporizador = window.setTimeout(tentar, 1200);
+
+        limpezas.push(function () {
+            if (temporizador !== null) window.clearTimeout(temporizador);
+        });
+    });
+
     function sair() {
         ativo = false;
 

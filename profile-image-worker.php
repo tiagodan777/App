@@ -13,24 +13,11 @@ if (!$uuidValido) {
     exit(1);
 }
 try {
-    $imagens = $cms->getImage()->getUploadTemp($membroId);
-    foreach ($imagens as $imagem) {
-        $nomeArquivo = $imagem['nome_arquivo'] ?? '';
-        if ($nomeArquivo === '') {
-            continue;
-        }
-        $temp = APP_ROOT . '/public/imagens/fotos-perfil-temp/' . $nomeArquivo;
-        if (!is_file($temp)) {
-            error_log('Imagem temporária não encontrada: ' . $temp);
-            continue;
-        }
-        try {
-            $cms->getImage()->createImage($membroId, $nomeArquivo, $temp, 'perfil');
-        } catch (Throwable $erro) {
-            error_log(
-                sprintf('Erro ao processar a foto %s do membro %s: %s', $nomeArquivo, $membroId, $erro->getMessage())
-            );
-        }
+    // Prepara todas as fotos pendentes do membro, por ordem. Se o pedido de edição ou outro worker
+    // já as estiver a preparar, espera pela vez; volta a ler até não haver fotos novas por preparar.
+    $pendentes = $cms->getImage()->processPendingProfilePhotos($membroId);
+    if ($pendentes > 0) {
+        error_log(sprintf('Ficaram %d fotos pendentes do membro %s.', $pendentes, $membroId));
     }
     exit(0);
 } catch (Throwable $erro) {

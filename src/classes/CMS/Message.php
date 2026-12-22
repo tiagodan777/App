@@ -60,10 +60,10 @@ final class Message {
     public function memberPreview(string $membroId): array|false {
         $sql = "SELECT m.id, CONCAT(m.primeiro_nome, ' ', m.ultimo_nome) AS nome,
             COALESCE((
-                SELECT fp.nome_arquivo
+                SELECT CASE WHEN fp.status = 'pendente' THEN 'default.webp' ELSE fp.nome_arquivo END
                 FROM fotos_perfil fp
                 WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = m.id COLLATE utf8mb4_unicode_ci
-                    AND (fp.status = 'completo' OR fp.status IS NULL)
+                    AND (fp.status IS NULL OR fp.status <> 'erro')
                 ORDER BY fp.ordem IS NULL ASC, fp.ordem ASC, fp.id ASC
                 LIMIT 1
             ), 'default.webp') AS foto
@@ -349,10 +349,10 @@ final class Message {
 
     public static function selectSql(bool $withPhoto = true): string {
         $photo = $withPhoto ? "COALESCE((
-                SELECT fp.nome_arquivo
+                SELECT CASE WHEN fp.status = 'pendente' THEN 'default.webp' ELSE fp.nome_arquivo END
                 FROM fotos_perfil fp
                 WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = em.id COLLATE utf8mb4_unicode_ci
-                    AND (fp.status = 'completo' OR fp.status IS NULL)
+                    AND (fp.status IS NULL OR fp.status <> 'erro')
                 ORDER BY fp.ordem IS NULL ASC, fp.ordem ASC, fp.id ASC
                 LIMIT 1
             ), 'default.webp')" : "NULL";
@@ -526,10 +526,10 @@ final class Message {
             COALESCE(ocultada.ocultar_ate_id, 0) AS corte,
             CONCAT(p.primeiro_nome, ' ', p.ultimo_nome) AS outro_nome,
             COALESCE((
-                SELECT fp.nome_arquivo
+                SELECT CASE WHEN fp.status = 'pendente' THEN 'default.webp' ELSE fp.nome_arquivo END
                 FROM fotos_perfil fp
                 WHERE fp.membro_id COLLATE utf8mb4_unicode_ci = p.id COLLATE utf8mb4_unicode_ci
-                    AND (fp.status = 'completo' OR fp.status IS NULL)
+                    AND (fp.status IS NULL OR fp.status <> 'erro')
                 ORDER BY fp.ordem IS NULL ASC, fp.ordem ASC, fp.id ASC
                 LIMIT 1
             ), 'default.webp') AS outro_foto,

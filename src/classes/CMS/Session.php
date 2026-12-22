@@ -29,7 +29,7 @@ class Session {
             }
         }
         $membro = $this->db->runSQL(
-            "SELECT m.id, m.primeiro_nome, m.nome_seo, COALESCE((SELECT f.nome_arquivo FROM fotos_perfil AS f WHERE f.membro_id = m.id AND (f.status = 'completo' OR f.status IS NULL) ORDER BY COALESCE(f.ordem, 2147483647), f.id LIMIT 1), 'default.webp') AS foto_perfil FROM membros AS m WHERE m.id = :membro_id AND " .
+            "SELECT m.id, m.primeiro_nome, m.nome_seo, COALESCE((SELECT CASE WHEN f.status = 'pendente' THEN 'default.webp' ELSE f.nome_arquivo END FROM fotos_perfil AS f WHERE f.membro_id = m.id AND (f.status IS NULL OR f.status <> 'erro') ORDER BY COALESCE(f.ordem, 2147483647), f.id LIMIT 1), 'default.webp') AS foto_perfil FROM membros AS m WHERE m.id = :membro_id AND " .
                 Validate::adultSqlColumnCondition('m.nascimento') .
                 ' LIMIT 1',
             ['membro_id' => $membro_id]
@@ -61,6 +61,19 @@ class Session {
         $this->token = $token;
         $this->carregar();
         return true;
+    }
+
+    // A foto guardada na sessão (convite, boas-vindas) acompanha as fotos depois de uma edição.
+    public function refreshProfilePhoto(): void {
+        if ($this->id === '') {
+            return;
+        }
+        $photo = $this->db->runSQL(
+            "SELECT COALESCE((SELECT CASE WHEN f.status = 'pendente' THEN 'default.webp' ELSE f.nome_arquivo END FROM fotos_perfil AS f WHERE f.membro_id = :membro_id AND (f.status IS NULL OR f.status <> 'erro') ORDER BY COALESCE(f.ordem, 2147483647), f.id LIMIT 1), 'default.webp')",
+            ['membro_id' => $this->id]
+        )->fetchColumn();
+        $this->foto_perfil = (string) ($photo ?: 'default.webp');
+        $_SESSION['foto_perfil'] = $this->foto_perfil;
     }
 
     public function update(string $token): bool {

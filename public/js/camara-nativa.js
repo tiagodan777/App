@@ -180,15 +180,16 @@
         });
     }
 
-    function escolherFotosDePerfil() {
+    // umaSo: "Trocar esta fotografia" escolhe só a foto que fica no lugar da anterior.
+    function escolherFotosDePerfil(umaSo) {
         executar('perfil-input-fotos', async function () {
             var selecao = await obterCamera().chooseFromGallery({
                 quality: 90,
                 correctOrientation: true,
                 includeMetadata: true,
                 mediaType: 0,
-                allowMultipleSelection: true,
-                limit: 6,
+                allowMultipleSelection: !umaSo,
+                limit: umaSo ? 1 : 6,
                 editable: 'no'
             });
             return selecao && Array.isArray(selecao.results) ? selecao.results : [];
@@ -222,7 +223,8 @@
             }
             var botaoTirarFoto = evento.target.closest('#perfil-tirar-foto');
             var botaoGaleria = evento.target.closest(
-                '#perfil-escolher-fotos, ' + '#perfil-abrir-galeria-camera, ' + '.perfil-foto-placeholder'
+                '#perfil-escolher-fotos, ' + '#perfil-abrir-galeria-camera, ' + '.perfil-foto-placeholder, ' +
+                    '[data-perfil-trocar]'
             );
             var botaoAnexo = evento.target.closest('label[for="chat-media"], ' + 'label[for="mini-menu-media"]');
             if (!botaoTirarFoto && !botaoGaleria && !botaoAnexo) {
@@ -238,7 +240,7 @@
                 return;
             }
             if (botaoGaleria) {
-                escolherFotosDePerfil();
+                escolherFotosDePerfil(botaoGaleria.hasAttribute('data-perfil-trocar'));
                 return;
             }
             escolherAnexo(botaoAnexo.getAttribute('for'));

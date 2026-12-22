@@ -5,3 +5,23 @@
 #perfil-fotos img[data-perfil-foto-pendente] {
     opacity: 0;
 }
+/* Foto nova ainda a preparar: placeholder com aviso, trocado quando a foto fica pronta. */
+#perfil-fotos .perfil-slide--a-preparar { position: relative; }
+
+.perfil-foto-a-preparar {
+    position: absolute;
+    left: 50%;
+    bottom: 18%;
+    transform: translateX(-50%);
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(22, 21, 25, 0.72);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+/* Botões do topo do próprio perfil: Fotos e Editar. */
+.perfil-topo-acoes { display: inline-flex; align-items: center; gap: 8px; }

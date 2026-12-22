@@ -863,6 +863,19 @@
 
     function criarFormData() {
         var formData = new FormData();
+        var secao = nomeEtapa(etapaVisivel());
+
+        if (modoEdicao && secao === 'fotos') {
+            // Guardar fotos envia só as fotos: os dados pessoais não voltam ao servidor.
+            formData.append('modo', 'editar');
+            formData.append('secao', 'fotos');
+
+            if (typeof window.adicionarFotosPerfilAoFormData === 'function') {
+                window.adicionarFotosPerfilAoFormData(formData);
+            }
+
+            return formData;
+        }
 
         Object.keys(dados).forEach(function (chave) {
             if (chave === 'gostos') {

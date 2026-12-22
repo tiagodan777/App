@@ -5,8 +5,11 @@
 final class TestDatabase extends App\CMS\Database {
     public array $statements = [];
 
-    public function __construct() {
-        parent::__construct('sqlite::memory:', null, null);
+    // Um ficheiro SQLite (sqlite:/caminho) mantém os dados entre pedidos HTTP de um mesmo teste.
+    public function __construct(string $dsn = 'sqlite::memory:') {
+        $file = str_starts_with($dsn, 'sqlite:/') ? substr($dsn, 7) : '';
+        $existing = $file !== '' && is_file($file) && filesize($file) > 0;
+        parent::__construct($dsn, null, null);
         $this->sqliteCreateFunction('IF', static fn($condition, $yes, $no) => $condition ? $yes : $no);
         $this->sqliteCreateFunction('CONCAT', static fn(...$parts) => implode('', $parts));
         $this->sqliteCreateFunction('GREATEST', static fn(...$parts) => max($parts));
@@ -24,7 +27,9 @@ final class TestDatabase extends App\CMS\Database {
             static fn($a, $b) => strcmp(mb_strtolower($a), mb_strtolower($b))
         );
         parent::exec('PRAGMA foreign_keys = ON');
-        parent::exec(file_get_contents(__DIR__ . '/fixtures.sql'));
+        if (!$existing) {
+            parent::exec(file_get_contents(__DIR__ . '/fixtures.sql'));
+        }
     }
 
     private function translate(string $sql): string {

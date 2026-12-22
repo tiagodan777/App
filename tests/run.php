@@ -234,6 +234,7 @@ require __DIR__ . '/location-and-deletion.php';
 require __DIR__ . '/location-state.php';
 require __DIR__ . '/push-provider.php';
 require __DIR__ . '/media.php';
+require __DIR__ . '/profile-photos.php';
 require __DIR__ . '/chat.php';
 
 echo "OK: $checks verificações de comportamento (SQLite temporário).\n";

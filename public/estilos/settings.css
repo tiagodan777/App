@@ -226,3 +226,71 @@
 .home-settings[aria-busy="true"] select { pointer-events: none; opacity: 0.6; }
 .home-settings [hidden],
 .home-settings[hidden] { display: none !important; }
+
+/* O teu perfil: a primeira coisa das Definições. Fotos a um toque. */
+.settings-perfil {
+    display: grid;
+    gap: 10px;
+    margin: 0 0 24px;
+}
+
+.settings-perfil a {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 72px;
+    padding: 14px 18px;
+    border: 1px solid var(--line, #17171b18);
+    border-radius: 24px;
+    background: var(--surface, #fff);
+    color: var(--text, #17171b);
+    text-decoration: none;
+}
+
+.settings-perfil a:active { background: var(--surface-soft, #f5f5f7); }
+
+.settings-perfil a:focus-visible {
+    outline: 3px solid #9568eb;
+    outline-offset: 4px;
+}
+
+.settings-perfil img {
+    width: 64px;
+    height: 64px;
+    flex: 0 0 64px;
+    border-radius: 20px;
+    object-fit: cover;
+    background: #eee;
+}
+
+.settings-perfil-icone {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    flex: 0 0 46px;
+    border-radius: 16px;
+    background: #7657ff14;
+    color: #7657ff;
+    font-size: 22px;
+}
+
+.settings-perfil strong,
+.settings-perfil small { display: block; }
+.settings-perfil strong { font-size: 17px; }
+
+.settings-perfil small {
+    margin-top: 4px;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--text-muted, #666);
+}
+
+.settings-perfil a > span:last-child {
+    margin-left: auto;
+    font-size: 26px;
+    opacity: 0.45;
+}
+
+.settings-perfil + nav { margin-bottom: 24px; }
+.definicoes-fim { margin-top: 24px; }
