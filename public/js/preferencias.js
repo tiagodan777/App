@@ -93,11 +93,27 @@
         );
     }
 
-    function definir(tipo, valor) {
+    // Só um "Desativar" carregado pela pessoa conta como escolha. Um "não" do sistema
+    // (pedido recusado, permissão desligada) deixa de valer quando ela liga a permissão.
+    var DESLIGADA = 'margot-desligada-pela-pessoa-v1:' + membro + ':';
+
+    function desligadaPelaPessoa(tipo) {
+        try {
+            return tipoValido(tipo) && obter(tipo) === false && window.localStorage.getItem(DESLIGADA + tipo) === '1';
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function definir(tipo, valor, origem) {
         if (!tipoValido(tipo) || typeof valor !== 'boolean') return false;
         var preferencias = ler();
         preferencias[tipo] = valor;
         if (!guardar(preferencias)) return false;
+        try {
+            if (valor === false && origem === 'pessoa') window.localStorage.setItem(DESLIGADA + tipo, '1');
+            else if (valor === true) window.localStorage.removeItem(DESLIGADA + tipo);
+        } catch (_) {}
         aplicar();
         emitirAlteracao(preferencias);
         return true;
@@ -110,6 +126,7 @@
     window.MargotPreferencias = {
         obter: obter,
         definir: definir,
+        desligadaPelaPessoa: desligadaPelaPessoa,
         foiEscolhida: foiEscolhida,
         estaAtiva: estaAtiva,
         estaInvisivel: estaInvisivel,

@@ -57,7 +57,8 @@ function environment(platform='ios', options={}) {
     };
     Object.assign(window,{document,location,crypto:webcrypto,fetch,setTimeout:(fn,ms)=>{const timer=setTimeout(fn,ms);timer.unref();return timer;},clearTimeout,setInterval:()=>1,clearInterval:()=>{},membroId:options.member===false?'':MEMBER,
         localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key)},
-        MargotPreferencias:{obter:key=>preferences[key]},Capacitor:{isNativePlatform:()=>platform!=='web',getPlatform:()=>platform,
+        MargotPreferencias:{obter:key=>preferences[key],desligadaPelaPessoa:key=>preferences[key]===false&&options.manualOff===true,
+            definir:(key,value)=>{preferences[key]=value;window.dispatchEvent(new CustomEvent('margot:preferencias-alteradas',{detail:{...preferences}}));return true;}},Capacitor:{isNativePlatform:()=>platform!=='web',getPlatform:()=>platform,
             isPluginAvailable:()=>true,Plugins:{PushNotifications:push,BackgroundLocation:background,Geolocation:geo}}});
     const context=vm.createContext({window,document,navigator:{userAgent:platform},localStorage:window.localStorage,
         console:{warn:(...a)=>errors.push(a),error:(...a)=>errors.push(a)},URL,Request,Headers,HTMLFormElement:class {},
@@ -157,10 +158,26 @@ for (const platform of ['ios','android']) {
     check(e.errors.length>0,'Falha de rede reportada');
 }
 {
-    const e=environment('ios',{preferences:{notificacoes:false}});e.load('push-notifications.js');await e.ready();
-    same(e.calls.includes('push.register'),false,'Preferência de notificações desativada respeitada');
+    const e=environment('ios',{preferences:{notificacoes:false},manualOff:true});e.load('push-notifications.js');await e.ready();
+    same(e.calls.includes('push.register'),false,'Desativar carregado na Margot respeitado');
+    same(e.preferences.notificacoes,false,'Desativar carregado na Margot não é alterado');
     e.preferences.notificacoes=true;e.event('margot:preferencias-alteradas',{notificacoes:true});await flush();
     check(e.calls.includes('push.register'),'Ativar preferência regista push');
+}
+for (const platform of ['ios','android']) {
+    // Recusou o pedido no onboarding e ligou depois as notificações nas Definições do telemóvel.
+    const e=environment(platform,{preferences:{notificacoes:false}});e.load('push-notifications.js');await e.ready();
+    for (let i=0;i<10;i++) await flush();
+    same(e.preferences.notificacoes,true,platform+': permissão ligada no telemóvel volta a ligar a Margot');
+    check(e.calls.includes('push.register'),platform+': permissão ligada no telemóvel regista push');
+    e.listeners.registration({value:platform==='ios'?'a'.repeat(64):'FCM-token-de-teste-com-comprimento'});await flush();
+    check(e.requests.some(r=>r.url==='/push-device/'&&JSON.parse(r.config.body).action==='register'),platform+': telemóvel registado no servidor');
+}
+{
+    // Notificações ainda bloqueadas no telemóvel: nada muda.
+    const e=environment('ios',{preferences:{notificacoes:false},permission:'denied'});e.load('push-notifications.js');await e.ready();
+    same(e.preferences.notificacoes,false,'Sem permissão do sistema a preferência fica desligada');
+    same(e.calls.includes('push.register'),false,'Sem permissão do sistema não regista');
 }
 {
     // "Casa": canal Android silencioso, confirmado ao servidor só se existir com importância baixa.

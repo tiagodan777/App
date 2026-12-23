@@ -161,7 +161,8 @@
 
         if (notificacoes === 'unsupported' || notificacoes === 'denied') {
             API.definir('notificacoes', false);
-        } else if (!API.foiEscolhida('notificacoes') && notificacoes === 'granted') {
+        } else if (notificacoes === 'granted' && (!API.foiEscolhida('notificacoes')
+            || (API.obter('notificacoes') === false && !API.desligadaPelaPessoa?.('notificacoes')))) {
             API.definir('notificacoes', true);
         }
 
@@ -313,7 +314,7 @@
     }
 
     function desativar(tipo) {
-        API.definir(tipo, false);
+        API.definir(tipo, false, 'pessoa');
 
         if (tipo === 'localizacao') {
             definirErro(

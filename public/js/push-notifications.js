@@ -188,6 +188,21 @@
         return !preferences || preferences.obter('notificacoes') !== false;
     }
 
+    /*
+     * O sistema diz que as notificações estão permitidas, mas a Margot guardou "desligadas"
+     * porque um pedido anterior foi recusado. A pessoa ligou-as depois nas Definições do
+     * telemóvel: volta a registar. Só um "Desativar" carregado na Margot fica respeitado.
+     */
+    function acompanharSistema(state) {
+        var preferences = window.MargotPreferencias;
+
+        if (state !== 'granted' || !memberId() || !preferences || typeof preferences.definir !== 'function'
+            || preferences.obter('notificacoes') !== false) return;
+        if (typeof preferences.desligadaPelaPessoa === 'function' && preferences.desligadaPelaPessoa('notificacoes')) return;
+
+        preferences.definir('notificacoes', true);
+    }
+
     function memberId() {
         return String(window.membroId || '').trim();
     }
@@ -631,13 +646,16 @@
         registrationPromise = (async function () {
             var push = pushPlugin();
 
-            if (!push || !notificationsWanted()) {
+            if (!push) {
                 return false;
             }
 
             await nativeDeadline(prepareListeners(push));
 
             var state = await permissionState();
+
+            acompanharSistema(state);
+            if (!notificationsWanted()) return false;
 
             if (generation !== registrationGeneration) return false;
             if (state !== 'granted') {
@@ -712,7 +730,7 @@
 
     function recoverRegistration() {
         if (document.hidden || navigator.onLine === false || !memberId()
-            || !notificationsWanted() || Date.now() - lastRecovery < 30000) return;
+            || Date.now() - lastRecovery < 30000) return;
         lastRecovery = Date.now();
         retryCount = 0;
         register();
@@ -754,6 +772,8 @@
             }
 
             var state = await permissionState();
+
+            acompanharSistema(state);
 
             if (memberId() && notificationsWanted()) {
                 if (state === 'granted') {
