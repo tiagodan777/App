@@ -4,10 +4,12 @@ declare(strict_types=1);
 namespace App\CMS;
 
 use RuntimeException;
+use Throwable;
 
 class Cookie {
     private const NOME = 'token';
-    private const DURACAO = 1209600;
+    // Um ano sem abrir a Margot. Cada regresso volta a contar do início (renew).
+    private const DURACAO = 31536000;
     private Token $tokens;
     public string $token;
 
@@ -31,6 +33,18 @@ class Cookie {
         }
         $this->token = $token;
         return $token;
+    }
+
+    // Quem volta à app fica com a sessão prolongada. O token é o mesmo, por isso pedidos em paralelo não se atrapalham.
+    public function renew(): void {
+        try {
+            if ($this->token !== '' && $this->tokens->extend($this->token, 'stay_logged_id', self::DURACAO)) {
+                $this->guardar($this->token, time() + self::DURACAO);
+            }
+        } catch (Throwable $error) {
+            // A pessoa já entrou: se falhar, mantém-se a validade que tinha.
+            error_log('[session-renew] ' . $error->getMessage());
+        }
     }
 
     public function delete(): void {

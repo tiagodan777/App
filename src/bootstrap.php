@@ -31,7 +31,9 @@ $db = $cms->getDatabase();
 $session = $cms->getSession();
 $cookie = $cms->getCookie();
 if ($session->id === '' && $cookie->token !== '') {
-    if (!$session->create($cookie->token, 'stay_logged_id')) {
+    if ($session->create($cookie->token, 'stay_logged_id')) {
+        $cookie->renew();
+    } else {
         $cookie->delete();
     }
 }

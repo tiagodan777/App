@@ -13,7 +13,7 @@ final class Token {
         'password_reset' => 1200,
         'delete_account' => 1200,
         'email_verification' => 86400,
-        'stay_logged_id' => 1209600,
+        'stay_logged_id' => 31536000,
         'websocket' => 60,
         'websocket_session' => 2592000,
         'background_location' => 2592000
@@ -107,6 +107,20 @@ final class Token {
                 LIMIT 1',
             ['token_hash' => self::hash($token), 'proposito' => $proposito]
         )->fetchColumn();
+    }
+
+    // Só prolonga um token ainda válido: um expirado ou revogado nunca volta a servir.
+    public function extend(string $token, string $proposito, int $duracao): bool {
+        $this->validarProposito($proposito);
+        return $this->db->runSQL(
+            'UPDATE token SET validade = :validade
+                WHERE token = :token_hash AND proposito = :proposito AND validade > UTC_TIMESTAMP()',
+            [
+                'validade' => gmdate('Y-m-d H:i:s', time() + $duracao),
+                'token_hash' => self::hash(trim($token)),
+                'proposito' => $proposito
+            ]
+        )->rowCount() > 0;
     }
 
     public function bindBackgroundSession(string $token, string $memberId, string $sessionHash): void {
