@@ -204,6 +204,13 @@ CREATE TABLE "mensagens_conversas_ocultas" (
     PRIMARY KEY ("membro_id", "outro_id")
 );
 
+CREATE TABLE "mensagens_gosto" (
+    "mensagem_id" INTEGER NOT NULL,
+    "gosto" TEXT NOT NULL,
+    "origem" TEXT NOT NULL DEFAULT 'gosto',
+    PRIMARY KEY ("mensagem_id")
+);
+
 CREATE TABLE "mensagens_reacoes" (
     "mensagem_id" INTEGER NOT NULL,
     "membro_id" TEXT NOT NULL,

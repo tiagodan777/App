@@ -73,6 +73,14 @@ try {
     $messageId = $messages->send($a, $b, 'Mensagem em tempo real', []);
     $gateway->onMessage($socketA, json_encode(['type' => 'chat_publish', 'message_id' => $messageId]));
     same($messageId, $socketB->last('chat_message')['message']['id'], 'Publicar envia mensagem ao destinatário');
+    // O gosto que deu origem à mensagem chega em direto, mas só a quem é conta de teste.
+    check(!isset($socketB->last('chat_message')['message']['taste']), 'Mensagem normal sem gosto');
+    (new App\CMS\MessageTaste($db))->save($messageId, 'Café', 'gosto');
+    App\CMS\ProximityRollout::configure(['suggestions' => 'testers', 'testers' => [$b]]);
+    $gateway->onMessage($socketA, json_encode(['type' => 'chat_publish', 'message_id' => $messageId]));
+    same(['name' => 'Café', 'source' => 'gosto'], $socketB->last('chat_message')['message']['taste'] ?? null, 'Conta de teste recebe o gosto');
+    check(!isset($socketA->last('chat_message')['message']['taste']), 'As outras contas não');
+    App\CMS\ProximityRollout::configure(null);
     $gateway->onMessage($socketB, json_encode(['type' => 'chat_publish', 'message_id' => $messageId]));
     check($socketB->last('chat_error') !== null, 'Destinatário não publica mensagem como autor');
     $messages->react($messageId, $b, '❤️', false);

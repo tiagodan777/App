@@ -63,11 +63,13 @@ trait Chat {
         foreach ($participantes as $participanteId) {
             $mensagem['minha'] = $participanteId === (string) $mensagem['emissor_id'];
             $naoLidas = $this->contarMensagensNaoLidas($participanteId);
+            // O gosto que deu origem à mensagem só segue para quem o pode ver.
+            $paraParticipante = (new \App\CMS\MessageTaste($database))->attach([$mensagem], $participanteId)[0];
 
             foreach ($this->ligacoesPorMembro[$participanteId] ?? [] as $ligacao) {
                 $this->enviar($ligacao, [
                     'type' => 'chat_message',
-                    'message' => $mensagem,
+                    'message' => $paraParticipante,
                     'unread_count' => $naoLidas
                 ]);
             }

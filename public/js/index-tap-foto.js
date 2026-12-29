@@ -20,6 +20,10 @@
         var ponteiroMenu = null;
         var bloquearCliqueAte = 0;
         var acoesAbertas = false;
+        // Segunda posição, com as mensagens sugeridas à vista. Só existe nas contas de teste.
+        var expandido = false;
+        var expandidoNoInicio = false;
+        var passouLimite = false;
         var estiloFotosId = 'margot-mini-menu-fotos-estilo';
         var menuElemento = $menu[0];
 
@@ -73,19 +77,32 @@
 
         prepararTransicaoFotos();
 
+        // js/mini-sugestoes.js: null para toda a gente, menos nas contas de teste.
+        function sugestoes() {
+            return window.MargotMiniSugestoes || null;
+        }
+
         function posicaoBaseMenu() {
+            if (sugestoes()) return sugestoes().posicao(acoesAbertas, expandido);
             return acoesAbertas ? '0%' : '15%';
         }
 
         function colocarMenuNaPosicaoBase() {
             $menu.css({
                 transform: 'translate3d(0, ' + posicaoBaseMenu() + ', 0)',
-                transition: 'transform 0.3s cubic-bezier(.22,1,.36,1)'
+                transition: 'transform ' + (sugestoes()?.transicao() || '0.3s cubic-bezier(.22,1,.36,1)')
             });
+            sugestoes()?.mover(expandido ? 1 : 0, true);
+        }
+
+        function definirMiniMenuExpandido(aberta) {
+            expandido = Boolean(aberta) && aberto && !acoesAbertas && (sugestoes()?.distancia() || 0) > 0;
+            if (aberto && !aArrastarMenu) colocarMenuNaPosicaoBase();
         }
 
         function definirMiniMenuAcoes(abertas) {
             acoesAbertas = Boolean(abertas);
+            if (acoesAbertas) expandido = false;
             $menu.toggleClass('mini-menu-acoes-abertas', acoesAbertas);
             if (aberto) {
                 colocarMenuNaPosicaoBase();
@@ -145,6 +162,7 @@
             if (!aberto) window.MargotHaptics?.feedback('interaction');
             aberto = true;
             acoesAbertas = false;
+            expandido = false;
             gestoMenuAtivo = false;
             aArrastarMenu = false;
             ponteiroMenu = null;
@@ -157,11 +175,13 @@
                     transform: 'translate3d(0, ' + posicaoBaseMenu() + ', 0)',
                     transition: 'transform 0.3s cubic-bezier(.2,.8,.2,1)'
                 });
+            sugestoes()?.mover(0, false);
         }
 
         function fecharMenu() {
             aberto = false;
             acoesAbertas = false;
+            expandido = false;
             gestoMenuAtivo = false;
             aArrastarMenu = false;
             ponteiroMenu = null;
@@ -203,6 +223,9 @@
          * ao botão/link original.
          */
         menuElemento.addEventListener('click', bloquearCliqueDepoisDeArrasto, true);
+        // O iPhone trata um arrasto curto como toque e abria o teclado se ele começasse junto ao
+        // campo: o foco vem do mousedown, antes do click. Com cartões, esse arrasto é frequente.
+        if (sugestoes()) menuElemento.addEventListener('mousedown', bloquearCliqueDepoisDeArrasto, true);
 
         /*
          * TAP nas fotografias do mapa.
@@ -304,6 +327,8 @@
                  * sheet a seguir o dedo.
                  */
                 aArrastarMenu = true;
+                expandidoNoInicio = expandido;
+                passouLimite = false;
                 $menu.css('transition', 'none');
                 if (menuElemento.setPointerCapture) {
                     try {
@@ -319,6 +344,21 @@
             }
 
             var distancia = menuAtualY - menuInicioY;
+
+            if (!acoesAbertas && (sugestoes()?.distancia() || 0) > 0) {
+                var arrasto = sugestoes().arrastar(distancia, expandidoNoInicio);
+                if (arrasto.passou !== passouLimite) {
+                    passouLimite = arrasto.passou;
+                    window.MargotHaptics?.feedback('interaction');
+                }
+                $menu.css(
+                    'transform',
+                    'translate3d(0, calc(' + posicaoBaseMenu() + ' + ' + arrasto.menu + 'px), 0)'
+                );
+                evento.preventDefault();
+                evento.stopPropagation();
+                return;
+            }
 
             /*
              * Para cima oferecemos
@@ -374,7 +414,14 @@
              * OU
              * - gesto rápido.
              */
-            if (distancia > 90 || velocidade > 0.5) {
+            var destino = !acoesAbertas && (sugestoes()?.distancia() || 0) > 0
+                ? sugestoes().largar(distancia, velocidade, expandidoNoInicio)
+                : null;
+
+            if (destino === 'expandido' || destino === 'normal') {
+                expandido = destino === 'expandido';
+                voltarMenu();
+            } else if (destino === 'fechar' || distancia > 90 || velocidade > 0.5) {
                 fecharMenu();
             } else {
                 voltarMenu();
@@ -401,6 +448,7 @@
 
         window.fecharMiniMenu = fecharMenu;
         window.definirMiniMenuAcoes = definirMiniMenuAcoes;
+        if (sugestoes()) window.definirMiniMenuExpandido = definirMiniMenuExpandido;
 
         function desativarPagina() {
             $(document).off('.margotTapFoto');
@@ -408,6 +456,7 @@
             document.removeEventListener('margot:page-leave', desativarPagina);
             document.body.classList.remove('margot-mini-menu-aberto');
             menuElemento.removeEventListener('click', bloquearCliqueDepoisDeArrasto, true);
+            menuElemento.removeEventListener('mousedown', bloquearCliqueDepoisDeArrasto, true);
 
             var estilo = document.getElementById(estiloFotosId);
             if (estilo) {
@@ -419,6 +468,9 @@
             }
             if (window.definirMiniMenuAcoes === definirMiniMenuAcoes) {
                 delete window.definirMiniMenuAcoes;
+            }
+            if (window.definirMiniMenuExpandido === definirMiniMenuExpandido) {
+                delete window.definirMiniMenuExpandido;
             }
         }
 

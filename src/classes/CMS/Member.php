@@ -501,6 +501,8 @@ class Member {
             // As reações de outras pessoas também pertencem às conversas removidas.
             ['DELETE FROM mensagens_reacoes WHERE membro_id = :id OR mensagem_id IN
                 (SELECT id FROM mensagens_chat WHERE emissor_id = :id1 OR destinatario_id = :id2)', $one + $pair],
+            ...(MessageTaste::available($this->db) ? [['DELETE FROM mensagens_gosto WHERE mensagem_id IN
+                (SELECT id FROM mensagens_chat WHERE emissor_id = :id1 OR destinatario_id = :id2)', $pair]] : []),
             ['DELETE FROM mensagens_chat WHERE emissor_id = :id1 OR destinatario_id = :id2', $pair],
             ['DELETE FROM mensagens_apagadas WHERE emissor_id = :id1 OR destinatario_id = :id2', $pair],
             ['DELETE FROM mensagens_conversas_ocultas WHERE membro_id = :id1 OR outro_id = :id2', $pair],

@@ -1,0 +1,45 @@
+{# Caixa que aparece ao segurar um gosto no perfil (js/profile-taste-ask.js). Só é incluída nas contas de teste. #}
+<div
+    id="gosto-pergunta"
+    class="gosto-pergunta"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="gosto-pergunta-titulo"
+    tabindex="-1"
+    data-membro-id="{{ membro.id }}"
+    data-mensagens-url="{{ doc_root }}messages/{{ membro.id }}"
+    data-sugestoes-url="{{ doc_root }}message-suggestions/{{ membro.id }}"
+    data-margot-no-back-swipe
+    hidden
+>
+    <div class="gosto-pergunta-fundo" data-gosto-fechar></div>
+
+    <div class="gosto-pergunta-palco" data-gosto-fechar>
+        <div class="gosto-pergunta-cartao" data-gosto-cartao></div>
+
+        <form class="gosto-pergunta-caixa" method="post" action="{{ doc_root }}messages/{{ membro.id }}">
+            <div class="gosto-pergunta-topo">
+                <label id="gosto-pergunta-titulo" for="gosto-pergunta-texto">Perguntar com base neste gosto</label>
+                <button type="button" class="gosto-pergunta-fechar" data-gosto-fechar aria-label="Fechar">×</button>
+            </div>
+
+            <div class="gosto-pergunta-campo">
+                <textarea
+                    id="gosto-pergunta-texto"
+                    rows="1"
+                    maxlength="2000"
+                    autocomplete="off"
+                    autocapitalize="sentences"
+                    placeholder="Escreve a tua pergunta…"
+                ></textarea>
+
+                <button type="submit" class="gosto-pergunta-enviar" aria-label="Enviar pergunta" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"></path></svg>
+                </button>
+            </div>
+
+            <p class="gosto-pergunta-erro" role="alert" hidden></p>
+            <div class="gosto-pergunta-ideias" role="group" aria-label="Ideias de perguntas" data-i18n-skip hidden></div>
+        </form>
+    </div>
+</div>

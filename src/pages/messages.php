@@ -405,6 +405,19 @@ try {
         $replyId
     );
 
+    // O gosto que deu origem à mensagem, só nas contas de teste. Se não for de quem recebe ou se falhar, segue sem ele.
+    $gosto = $_POST['gosto'] ?? '';
+    if (is_string($gosto) && trim($gosto) !== '' && App\CMS\ProximityRollout::suggestionsEnabledFor($membroId)) {
+        try {
+            $origem = ($_POST['gosto_origem'] ?? '') === App\CMS\MessageTaste::BIO
+                ? App\CMS\MessageTaste::BIO : App\CMS\MessageTaste::TASTE;
+            $gosto = (new App\CMS\MessageSuggestions($cms->getDatabase()))->confirm($outroId, $gosto, $origem);
+            if ($gosto !== null) (new App\CMS\MessageTaste($cms->getDatabase()))->save($mensagemId, $gosto, $origem);
+        } catch (Throwable $erro) {
+            error_log('[message-taste] ' . $erro->getMessage());
+        }
+    }
+
     if (!$ligados) {
         try {
             $continuation->recordSent($membroId, $outroId, 'message', $dentroDoRaio);

@@ -179,6 +179,9 @@
             window.MargotToday.showMiniMenuFor(id);
         }
 
+        // Só existe nas contas de teste (js/mini-sugestoes.js).
+        window.MargotMiniSugestoes?.mostrar(id, souEu);
+
         if (imagem) {
             imagem.onerror = function () {
                 this.onerror = null;
@@ -717,6 +720,8 @@
         var soTexto = !(ficheiro instanceof File && ficheiro.size);
         var envioTexto = soTexto ? compose.beginText(id, String(dados.get('mensagem') || '')) : null;
         if (soTexto && !envioTexto) return;
+        // Para o contexto voltar com o texto se o envio não for confirmado.
+        if (envioTexto) envioTexto.gosto = window.MargotMiniSugestoes?.gosto() || null;
         dados.set('action', 'send');
         aEnviarMensagem = true;
         if (!soTexto) compose.setBusy(true);

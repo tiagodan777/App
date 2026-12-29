@@ -76,6 +76,51 @@
     outline-offset: 3px;
 }
 
+/* O gosto que deu origem à mensagem: legenda e pílula por cima do balão. */
+.chat-gosto {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    max-width: 82%;
+    margin: 14px 0 5px;
+    gap: 6px;
+}
+
+.minha > .chat-gosto { align-items: flex-end; }
+
+.chat-gosto-legenda {
+    padding: 0 4px;
+    color: var(--text-muted, #74747c);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.minha > .chat-gosto .chat-gosto-legenda { text-align: right; }
+
+.chat-gosto-pilula {
+    max-width: 100%;
+    padding: 6px 13px 7px;
+    border-radius: 999px;
+    background: #ece5ff;
+    box-shadow: inset 0 0 0 1px rgb(118 87 255 / 0.22);
+    color: #4c3aa8;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    overflow-wrap: anywhere;
+}
+
+.chat-gosto-pilula::before { content: '✦'; margin-right: 6px; opacity: 0.75; }
+
+@media (prefers-color-scheme: dark) {
+    .chat-gosto-pilula {
+        background: #2d2547;
+        box-shadow: inset 0 0 0 1px rgb(161 139 255 / 0.32);
+        color: #d6caff;
+    }
+}
+
 #chat-emojis {
     --emoji-bg: #fff;
     --emoji-field: #f0f1f5;

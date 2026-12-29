@@ -11,11 +11,11 @@ final class LanguageTemplateLoader implements LoaderInterface
 {
     private const LOCATION_NOTICE_VERSION = '20261204-location-notice-6';
     private const PRESENCE_CANVAS_VERSION = '20261010-presence-canvas-1';
-    private const MINI_MEDIA_VERSION = '20261127-mini-menu-fotos-4';
+    private const MINI_MEDIA_VERSION = '20261229-gosto-1';
     private const FLUIDITY_VERSION = '20261009-fluidity-haptics-1';
-    private const KEYBOARD_VERSION = '20261009-mini-keyboard-3';
-        private const STABILITY_VERSION = '20261018-push-recovery-1';
-    private const VERSION = '20261007-reaction-push-1';
+    private const KEYBOARD_VERSION = '20261229-gosto-1';
+        private const STABILITY_VERSION = '20261229-gosto-1';
+    private const VERSION = '20261229-gosto-1';
     private const CHAT_VERSION = '20261008-connection-haptic-2';
     private const STYLE_VERSION = '20261008-hey-name-motion-1';
     private const VISUAL_VERSION = '20261008-compact-alerts-2';

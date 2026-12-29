@@ -20,4 +20,6 @@ $data['halloween_enabled'] = (
     new App\CMS\HalloweenWardrobe()
 )->allowed((string) $session->id);
 
+$data['sugestoes_enabled'] = App\CMS\ProximityRollout::suggestionsEnabledFor((string) $session->id);
+
 echo $twig->render('index.html', $data);

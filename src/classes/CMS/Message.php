@@ -328,6 +328,8 @@ final class Message {
             throw $erro;
         }
 
+        (new MessageTaste($this->db))->delete($mensagemId);
+
         if ($ficheiro !== '') {
             $pasta = !empty($mensagem['visualizacao_unica'])
                 ? MessageOnce::folder()
@@ -457,7 +459,7 @@ final class Message {
         }
 
         $preparada = $this->present($mensagem, $membroId);
-        $comReacoes = $this->withReactions([$preparada]);
+        $comReacoes = (new MessageTaste($this->db))->attach($this->withReactions([$preparada]), $membroId);
 
         return $comReacoes[0] ?? $preparada;
     }
@@ -500,7 +502,7 @@ final class Message {
             $mensagens
         );
 
-        return $this->withReactions($preparadas);
+        return (new MessageTaste($this->db))->attach($this->withReactions($preparadas), $membroId);
     }
 
     private function conversationRows(string $membroId, array $lastIds = []): ?array {
@@ -634,7 +636,7 @@ final class Message {
         }
 
         $groups = [];
-        foreach ($this->withReactions(array_reverse($items)) as $item) {
+        foreach ((new MessageTaste($this->db))->attach($this->withReactions(array_reverse($items)), $membroId) as $item) {
             $other = $item['minha'] ? $item['destinatario_id'] : $item['emissor_id'];
             $groups[$other][] = $item;
         }

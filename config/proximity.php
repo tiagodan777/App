@@ -21,6 +21,9 @@ return [
     // "Casa": invisível em casa por omissão. 'off' | 'testers' | 'all'.
     // Variável de ambiente MARGOT_HOME tem prioridade (ex.: MARGOT_HOME=off).
     'home' => 'testers',
+    // Mensagens sugeridas no mini menu, para quem escreve. 'off' | 'testers' | 'all'.
+    // Variável de ambiente MARGOT_SUGGESTIONS tem prioridade (ex.: MARGOT_SUGGESTIONS=off).
+    'suggestions' => 'testers',
     'testers' => [
         'bcad0cb1-9cec-11f1-9863-42010a840002',
         '2eca97ae-a46c-11f1-9863-42010a840002',

@@ -1,0 +1,349 @@
+/* Mensagens sugeridas no mini menu. Só é carregado nas contas de teste. */
+
+/* O painel fica mais alto por baixo do ecrã, para poder subir. A parte visível não muda. */
+body .mini-menu.mini-menu-sugestoes {
+    height: calc(72vh + var(--mini-sugestoes-extra));
+}
+
+@media (min-width: 768px) {
+    body .mini-menu.mini-menu-sugestoes {
+        height: calc(min(72vh, 720px) + var(--mini-sugestoes-extra));
+    }
+}
+
+@media (max-height: 800px) {
+    body .mini-menu.mini-menu-sugestoes:has(.mini-compose-has-media, .mini-compose-preparing) {
+        height: calc(92vh + var(--mini-sugestoes-extra));
+    }
+}
+
+/* Ecrãs muito baixos: sem isto o campo da mensagem já ficava cortado e a ponta não cabia. */
+@media (max-height: 600px) {
+    body .mini-menu.mini-menu-sugestoes > header > a > img { width: 64px; height: 64px; }
+    body .mini-menu.mini-menu-sugestoes > header > h1 { margin-top: 14px; }
+    body .mini-menu.mini-menu-sugestoes #enviar-hey { height: 48px; min-height: 48px; margin: 10px auto; }
+    body .mini-menu.mini-menu-sugestoes .mini-menu-mensagem { margin-top: 8px; }
+}
+
+.mini-sugestoes {
+    position: absolute;
+    left: 0;
+    z-index: 1;
+    box-sizing: content-box;
+    width: 100%;
+    /* Lido pelo JavaScript para saber a área segura de baixo. */
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    will-change: transform;
+    transition: opacity 180ms ease;
+}
+
+.mini-sugestoes.com-anexo,
+body.margot-demo .mini-sugestoes,
+body.margot-mini-menu-teclado .mini-sugestoes {
+    visibility: hidden;
+}
+
+.mini-sugestoes.entrar .mini-sugestao {
+    animation: mini-sugestoes-entrar 420ms cubic-bezier(.2, 1.1, .32, 1) both;
+}
+
+.mini-sugestoes.entrar li:nth-child(2) .mini-sugestao { animation-delay: 50ms; }
+.mini-sugestoes.entrar li:nth-child(n + 3) .mini-sugestao { animation-delay: 90ms; }
+
+@keyframes mini-sugestoes-entrar {
+    from { opacity: 0; translate: 0 56px; }
+    to { opacity: 1; translate: 0 0; }
+}
+
+.mini-sugestoes-trilho {
+    display: flex;
+    gap: 12px;
+    margin: 0;
+    /* Espaço para a sombra dos cartões, que o scroll cortaria. */
+    padding: 6px 16px 26px;
+    margin-bottom: -20px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    list-style: none;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 16px;
+    overscroll-behavior-x: contain;
+    /* O dedo na horizontal passa cartões; na vertical arrasta o painel. */
+    touch-action: pan-x;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+.mini-sugestoes-trilho::-webkit-scrollbar { display: none; }
+
+.mini-sugestoes-trilho > li {
+    flex: 0 0 min(76%, 330px);
+    display: flex;
+    min-width: 0;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+    perspective: 700px;
+}
+
+.mini-sugestao {
+    --tom: 118 87 255;
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    min-height: 136px;
+    margin: 0;
+    padding: 14px 18px 18px;
+    border: 1px solid rgb(255 255 255 / 0.9);
+    border-radius: 28px;
+    background:
+        radial-gradient(120% 90% at 12% -10%, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0) 62%),
+        linear-gradient(165deg, rgb(var(--tom) / 0.13), rgb(var(--tom) / 0.27));
+    /* Vidro com espessura: brilho em cima, luz a sair por baixo, aresta e sombra da cor do cartão. */
+    box-shadow:
+        inset 0 1.5px 1px rgb(255 255 255 / 0.95),
+        inset 0 -10px 18px -8px rgb(var(--tom) / 0.32),
+        inset 0 -1.5px 1px rgb(255 255 255 / 0.55),
+        0 0 0 0.5px rgb(var(--tom) / 0.2),
+        0 3px 0 -1px rgb(var(--tom) / 0.24),
+        0 12px 22px -8px rgb(var(--tom) / 0.36);
+    color: #17171b;
+    font: inherit;
+    font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+    text-align: left;
+    /* --falta: 1 só com a ponta à vista, 0 aberto. --desvio: distância ao centro, no swipe. */
+    transform: rotateX(calc(var(--falta, 0) * -26deg)) rotateY(calc(var(--desvio, 0) * -11deg));
+    transform-origin: 50% 0;
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform var(--assentar, 0s), scale 220ms cubic-bezier(.2, 1.3, .32, 1);
+}
+
+.mini-sugestao[data-tom='comum'] { --tom: 245 166 35; }
+.mini-sugestao[data-tom='1'] { --tom: 225 35 70; }
+.mini-sugestao[data-tom='2'] { --tom: 38 132 255; }
+
+.mini-sugestao:active { scale: 0.965; }
+
+.mini-sugestao:focus-visible {
+    outline: 3px solid #7657ff;
+    outline-offset: 2px;
+}
+
+.mini-sugestao-etiqueta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: calc(100% - 30px);
+    min-height: 20px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 20px;
+    letter-spacing: -0.01em;
+    color: color-mix(in srgb, rgb(var(--tom)) 62%, #17171b);
+    white-space: nowrap;
+}
+
+/* A pílula com o gosto: é o que a outra pessoa vê com a mensagem. */
+.mini-sugestao-gosto {
+    min-width: 0;
+    margin-left: -4px;
+    padding: 3px 12px 4px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.62));
+    box-shadow:
+        inset 0 0 0 1px rgb(var(--tom) / 0.42),
+        0 2px 5px -1px rgb(var(--tom) / 0.35);
+    color: color-mix(in srgb, rgb(var(--tom)) 48%, #17171b);
+    text-overflow: ellipsis;
+}
+
+.mini-sugestao[data-tom='comum'] .mini-sugestao-gosto::before { content: '✦ '; }
+
+/* O caminho para o perfil, por baixo dos cartões. */
+.mini-sugestoes-gostos {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: fit-content;
+    max-width: calc(100% - 32px);
+    min-height: 40px;
+    margin: 0 auto;
+    padding: 0 14px;
+    border-radius: 999px;
+    color: #5b3fe0;
+    font: 650 15px/1.2 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+    letter-spacing: -0.015em;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+}
+
+.mini-sugestoes-gostos[hidden] { display: none; }
+.mini-sugestoes-gostos span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-sugestoes-gostos svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.mini-sugestoes-gostos:active { opacity: 0.55; }
+.mini-sugestoes-gostos:focus-visible { outline: 3px solid #7657ff; outline-offset: -2px; }
+
+/* Por cima do campo, no espaço que já existia: diz que a mensagem leva o gosto. */
+body .mini-menu.mini-menu-sugestoes .mini-menu-mensagem { position: relative; }
+
+.mini-gosto-ficha {
+    position: absolute;
+    bottom: calc(100% + 7px);
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    max-width: calc(100% - 8px);
+    height: 32px;
+    padding: 0 3px 0 13px;
+    border-radius: 999px;
+    background: #ece5ff;
+    box-shadow: inset 0 0 0 1px rgb(118 87 255 / 0.22);
+    color: #6a5f95;
+    font: 500 13px/1.2 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+    white-space: nowrap;
+    translate: -50% 0;
+    animation: mini-gosto-ficha 260ms cubic-bezier(.2, 1.3, .32, 1);
+}
+
+.mini-gosto-ficha[hidden] { display: none; }
+.mini-gosto-ficha strong { min-width: 0; overflow: hidden; color: #4c3aa8; font-weight: 700; text-overflow: ellipsis; }
+
+/* O alvo do toque é maior do que o desenho. */
+.mini-gosto-ficha button {
+    position: relative;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    padding: 0 0 2px;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: inherit;
+    font: 500 20px/1 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mini-gosto-ficha button::before { content: ''; position: absolute; inset: -9px; }
+
+@keyframes mini-gosto-ficha { from { opacity: 0; scale: 0.8; } }
+
+.mini-sugestao-texto {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.28;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+}
+
+/* Nos ecrãs mais estreitos, a frase mais comprida também tem de caber. */
+@media (max-width: 374px) {
+    .mini-sugestao-texto { font-size: 16px; -webkit-line-clamp: 6; }
+}
+
+@media (max-width: 340px) {
+    .mini-sugestao-texto { font-size: 15px; }
+}
+
+/* Reflexo de vidro no canto de cima. */
+.mini-sugestao::before {
+    content: '';
+    position: absolute;
+    inset: 3px 10px auto;
+    height: 34%;
+    border-radius: 24px 24px 60% 60% / 24px 24px 26px 26px;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.75), rgb(255 255 255 / 0));
+    pointer-events: none;
+}
+
+.mini-sugestao > span { position: relative; }
+
+/* Escolhido: o texto está no campo da mensagem. */
+.mini-sugestao::after {
+    content: '';
+    position: absolute;
+    top: 13px;
+    right: 14px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #7657ff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.5 12.5l3.6 3.6 7.4-8'/%3E%3C/svg%3E") center / 18px no-repeat;
+    opacity: 0;
+    scale: 0.4;
+    transition: opacity 140ms ease, scale 260ms cubic-bezier(.2, 1.5, .32, 1);
+}
+
+.mini-sugestao[aria-pressed='true'] { border-color: #7657ff; }
+.mini-sugestao[aria-pressed='true']::after { opacity: 1; scale: 1; }
+
+/* Para quem usa leitor de ecrã ou teclado: o arrasto não pode ser o único caminho. */
+.mini-sugestoes-abrir {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+@media (prefers-color-scheme: dark) {
+    .mini-sugestao {
+        --tom: 150 126 255;
+        border-color: rgb(255 255 255 / 0.16);
+        background:
+            radial-gradient(120% 80% at 12% -12%, rgb(255 255 255 / 0.17), rgb(255 255 255 / 0) 60%),
+            linear-gradient(170deg, rgb(var(--tom) / 0.09), rgb(var(--tom) / 0.2)),
+            #26262f;
+        box-shadow:
+            inset 0 1.5px 1px rgb(255 255 255 / 0.26),
+            inset 0 -12px 20px -8px rgb(var(--tom) / 0.34),
+            0 3px 0 -1px rgb(var(--tom) / 0.28),
+            0 14px 24px -10px rgb(0 0 0 / 0.7);
+        color: #f5f5f7;
+    }
+
+    .mini-sugestao::before { background: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0)); }
+    .mini-sugestao[data-tom='comum'] { --tom: 245 176 60; }
+    .mini-sugestao[data-tom='1'] { --tom: 255 92 122; }
+    .mini-sugestao[data-tom='2'] { --tom: 84 160 255; }
+    .mini-sugestao-etiqueta { color: color-mix(in srgb, rgb(var(--tom)) 60%, #fff); }
+    .mini-sugestao-gosto {
+        background: rgb(var(--tom) / 0.2);
+        box-shadow: inset 0 0 0 1px rgb(var(--tom) / 0.55);
+        color: color-mix(in srgb, rgb(var(--tom)) 35%, #fff);
+    }
+    .mini-sugestoes-gostos { color: #b7a6ff; }
+    .mini-gosto-ficha { background: #2d2547; box-shadow: inset 0 0 0 1px rgb(161 139 255 / 0.32); color: #b3a8d6; }
+    .mini-gosto-ficha strong { color: #d6caff; }
+    .mini-sugestao[aria-pressed='true'] { border-color: #a18bff; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mini-sugestoes.entrar .mini-sugestao, .mini-gosto-ficha { animation: none; }
+    .mini-sugestao { transform: none; transition: none; }
+    .mini-sugestao::after { transition: none; }
+}
+
+@media (prefers-contrast: more) {
+    .mini-sugestao { border-color: currentColor; }
+}

@@ -4,6 +4,20 @@
         data-mensagem-id="{{ mensagem.id }}"
         data-emissor-id="{{ mensagem.emissor_id }}"
     >
+        {% if mensagem.taste|default(null) %}
+            {% set gosto_verbo = '?' in mensagem.texto %}
+            {% set gosto_origem = mensagem.taste.source == 'descricao' ? 'descrição' : 'gosto' %}
+            <div class="chat-gosto">
+                <span class="chat-gosto-legenda">
+                    {%- if mensagem.minha -%}
+                        {{ gosto_verbo ? 'Perguntaste' : 'Escreveste' }} com base {{ gosto_origem == 'gosto' ? 'neste gosto' : 'na descrição' }}
+                    {%- else -%}
+                        {{ mensagem.emissor_nome|split(' ')|first }} {{ gosto_verbo ? 'perguntou-te' : 'escreveu-te' }} com base {{ gosto_origem == 'gosto' ? 'no teu gosto' : 'na tua descrição' }}
+                    {%- endif -%}
+                </span>
+                <span class="chat-gosto-pilula" data-i18n-skip>{{ mensagem.taste.name }}</span>
+            </div>
+        {% endif %}
         <div class="chat-balao" tabindex="0" aria-label="Mensagem. Manter premido para opções.">
             {% if mensagem.reply %}
                 <button type="button" class="chat-quote" data-reply-id="{{ mensagem.reply.id }}" data-reply-system="{{ mensagem.reply.available and not mensagem.reply.text ? 'true' : 'false' }}">{% if mensagem.reply.available %}{{ mensagem.reply.sender_id == membro_id ? 'Tu' : 'Resposta' }} · {{ mensagem.reply.text ?: (mensagem.reply.type == 'imagem' ? 'Fotografia' : (mensagem.reply.type == 'video' ? 'Vídeo' : 'Mensagem de voz')) }}{% else %}Mensagem indisponível{% endif %}</button>

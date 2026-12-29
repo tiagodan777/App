@@ -100,4 +100,6 @@ echo $twig->render('profile.html', [
     // Só quem já recebeu um Hey ou mensagem desta pessoa vê o convite para descer até aos gostos.
     'gostos_convite' => ($tasteAffinity['comuns'] + $tasteAffinity['parecidos']) > 0
         && $profileAccess->receivedContact($viewerId, $profileId),
+    // Premir um gosto para perguntar com base nele: só nas contas de teste.
+    'perguntar_gosto' => $viewerId !== $profileId && App\CMS\ProximityRollout::suggestionsEnabledFor($viewerId),
 ]);

@@ -6,6 +6,10 @@
 {% if halloween_enabled %}
 <link rel="stylesheet" href="{{ doc_root }}estilos/today-halloween.css?v=hw26-pilot-1" data-margot-page-style>
 {% endif %}
+{%- if sugestoes_enabled|default(false) %}
+
+<link rel="stylesheet" href="{{ doc_root }}estilos/mini-sugestoes.css?v=20261229-gosto-1" data-margot-page-style>
+{%- endif %}
 {% endblock %}
 
 {% block content %}
@@ -185,6 +189,20 @@
                 </svg>
             </button>
         </form>
+        {%- if sugestoes_enabled|default(false) %}
+
+
+        <button type="button" class="mini-sugestoes-abrir" data-sugestoes-abrir aria-expanded="false" aria-controls="mini-sugestoes" hidden>Ver mensagens sugeridas</button>
+
+        <section id="mini-sugestoes" class="mini-sugestoes" aria-label="Mensagens sugeridas" hidden inert>
+            <ul class="mini-sugestoes-trilho" data-sugestoes-trilho data-margot-no-back-swipe></ul>
+            <a href="" class="mini-sugestoes-gostos" data-sugestoes-gostos data-i18n-skip hidden>
+                <span></span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg>
+            </a>
+        </section>
+        {%- endif %}
+
     </div>
 
     {% include 'partials/chat-camera.html' %}
@@ -242,8 +260,13 @@
     <script src="{{ doc_root }}js/chat-camera.js?v=20260923-camera"></script>
     <script src="{{ doc_root }}js/chat-audio-player.js?v=20260920-video"></script>
     <script src="{{ doc_root }}js/mini-compose.js?v=20260920-video"></script>
-    <script src="{{ doc_root }}js/index-mini-menu.js?v=20261022-real-tutorial-1"></script>
+    {%- if sugestoes_enabled|default(false) %}
+
+    <script src="{{ doc_root }}js/mini-sugestoes.js?v=20261229-gosto-1"></script>
+    {%- endif %}
+
+    <script src="{{ doc_root }}js/index-mini-menu.js?v=20261228-sugestoes-1"></script>
     <script src="{{ doc_root }}js/index-animacao.js?v=20260927"></script>
-    <script src="{{ doc_root }}js/index-tap-foto.js?v=20260916"></script>
+    <script src="{{ doc_root }}js/index-tap-foto.js?v=20261228-sugestoes-1"></script>
     {% include 'partials/halloween-effects.html' %}
 {% endblock %}

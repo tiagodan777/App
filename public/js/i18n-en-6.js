@@ -595,6 +595,22 @@
   "Mudar fotografias": "Change photos",
   "Trocar a foto principal, adicionar ou remover": "Change your main photo, add or remove",
   "Nome, idade, gostos, descrição e permissões": "Name, age, interests, description and permissions",
-  "Fotos": "Photos"
+  "Fotos": "Photos",
+  "Ver mensagens sugeridas": "See suggested messages",
+  "Mensagens sugeridas": "Suggested messages",
+  "Da descrição": "From their bio",
+  "Para começar": "To get started",
+  "Com base em": "Based on",
+  "Perguntaste com base neste gosto": "You asked based on this interest",
+  "Escreveste com base neste gosto": "You wrote based on this interest",
+  "Perguntaste com base na descrição": "You asked based on their bio",
+  "Escreveste com base na descrição": "You wrote based on their bio",
+  "Segura num gosto para perguntares sobre ele.": "Press and hold an interest to ask about it.",
+  "Perguntar com base neste gosto": "Ask based on this interest",
+  "Escreve a tua pergunta…": "Write your question…",
+  "Ideias de perguntas": "Question ideas",
+  "Enviar pergunta": "Send question",
+  "A enviar pergunta": "Sending question",
+  "Envio não confirmado. Verifica a conversa antes de voltares a enviar.": "Sending not confirmed. Check the conversation before sending again."
 });
 })(window);

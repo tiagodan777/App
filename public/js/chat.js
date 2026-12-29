@@ -403,6 +403,26 @@
         return button;
     }
 
+    /* O gosto que deu origem à mensagem (só chega às contas de teste). Igual a partials/chat-items.html. */
+    function tasteContext(message) {
+        const question = String(message.texto || '').includes('?');
+        const bio = message.taste.source === 'descricao';
+        const name = String(message.emissor_nome || '').trim().split(' ')[0];
+        const wrap = document.createElement('div');
+        const caption = document.createElement('span');
+        const pill = document.createElement('span');
+        wrap.className = 'chat-gosto';
+        caption.className = 'chat-gosto-legenda';
+        caption.textContent = own(message)
+            ? (question ? 'Perguntaste' : 'Escreveste') + ' com base ' + (bio ? 'na descrição' : 'neste gosto')
+            : name + (question ? ' perguntou-te' : ' escreveu-te') + ' com base ' + (bio ? 'na tua descrição' : 'no teu gosto');
+        pill.className = 'chat-gosto-pilula';
+        pill.setAttribute('data-i18n-skip', '');
+        pill.textContent = message.taste.name;
+        wrap.append(caption, pill);
+        return wrap;
+    }
+
     function render(message) {
         const article = document.createElement('article');
         article.className = 'chat-mensagem ' + (own(message) ? 'minha' : 'recebida');
@@ -479,6 +499,7 @@
         }
 
         bubble.append(footer);
+        if (message.taste?.name) article.append(tasteContext(message));
         article.append(bubble);
         reactions.render(article, message.reactions || []);
 

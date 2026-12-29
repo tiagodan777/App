@@ -265,6 +265,7 @@ window.MargotMiniCompose = function (form, { onError, workletUrl }) {
         // A recuperação é explícita: nunca reenviamos um pedido de resultado incerto.
         input.value = delivery.text + (input.value ? '\n' + input.value : '');
         deliveries.delete(key(recipient));
+        if (delivery.gosto) window.MargotMiniSugestoes?.definirGosto(delivery.gosto);
         save();
         state();
         input.focus({ preventScroll: true });

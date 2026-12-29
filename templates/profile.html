@@ -17,6 +17,9 @@
 <link rel="stylesheet" href="{{ doc_root }}estilos/profile-tastes.css?v=20261213" data-margot-page-style>
 <link rel="stylesheet" href="{{ doc_root }}estilos/profile-percurso.css?v=20261216-quebra" data-margot-page-style>
 <link rel="stylesheet" href="{{ doc_root }}estilos/profile-acoes-pilula.css?v=20261216-legendas" data-margot-page-style>
+{% if perguntar_gosto|default(false) %}
+<link rel="stylesheet" href="{{ doc_root }}estilos/profile-taste-ask.css?v=20261229-1" data-margot-page-style>
+{% endif %}
 
 <noscript>
     <style>#perfil-fotos img[data-perfil-foto-pendente] { opacity: 1; }</style>
@@ -423,9 +426,13 @@
                     </p>
                 {% endif %}
 
+                {% if perguntar_gosto|default(false) %}
+                    <p class="perfil-gostos-dica">Segura num gosto para perguntares sobre ele.</p>
+                {% endif %}
+
                 <ul class="perfil-interesses-grid">
                     {% for gosto in membro.gostos %}
-                        <li class="perfil-gosto perfil-gosto--{{ (loop.index0 % 6) + 1 }}{% if gosto['afinidade'] ?? null %} perfil-gosto--{{ gosto['afinidade'] }}{% endif %}">
+                        <li class="perfil-gosto perfil-gosto--{{ (loop.index0 % 6) + 1 }}{% if gosto['afinidade'] ?? null %} perfil-gosto--{{ gosto['afinidade'] }}{% endif %}"{% if perguntar_gosto|default(false) %} data-gosto="{{ gosto['nome'] }}"{% endif %}>
                             <span class="perfil-gosto-topo">
                                 <span class="perfil-gosto-numero">{{ loop.index < 10 ? '0' ~ loop.index : loop.index }}</span>
                                 {% if (gosto['afinidade'] ?? null) == 'comum' %}
@@ -435,6 +442,11 @@
                                 {% endif %}
                             </span>
                             <span class="perfil-gosto-nome">{{ gosto['nome'] }}</span>
+                            {%- if perguntar_gosto|default(false) %}
+
+                            <button type="button" class="perfil-gosto-perguntar" aria-label="Perguntar sobre {{ gosto['nome'] }}"></button>
+                            {%- endif %}
+
                         </li>
                     {% endfor %}
                 </ul>
@@ -513,6 +525,11 @@
             </svg>
         </button>
     </div>
+    {%- if perguntar_gosto|default(false) and primeiro_gosto %}
+
+    {% include 'partials/profile-taste-ask.html' %}
+    {%- endif %}
+
 </main>
 
 {% if gostos_comuns or gostos_parecidos %}
@@ -719,6 +736,9 @@ window.webSocketUrl = window.location.protocol === 'https:'
 <script src="{{ doc_root }}js/today-keyboard.js?v=20261007"></script>
 <script src="{{ doc_root }}js/profile.js?v=20260920-polish"></script>
 <script src="{{ doc_root }}js/profile-tastes.js?v=20261213"></script>
+{% if perguntar_gosto|default(false) and primeiro_gosto %}
+<script src="{{ doc_root }}js/profile-taste-ask.js?v=20261229-1"></script>
+{% endif %}
 <script src="{{ doc_root }}js/profile-hey.js?v=20261022-hey-button-1"></script>
 <script src="{{ doc_root }}js/profile-connection.js?v=20260916"></script>
 {% include 'partials/halloween-effects.html' %}

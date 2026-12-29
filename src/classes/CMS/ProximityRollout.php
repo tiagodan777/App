@@ -52,6 +52,23 @@ final class ProximityRollout {
         return $mode === 'testers' && in_array($member, self::settings()['testers'] ?? [], true);
     }
 
+    /**
+     * Mensagens sugeridas no mini menu (MessageSuggestions): por quem escreve, nunca por quem recebe.
+     * Variável de ambiente MARGOT_SUGGESTIONS tem prioridade.
+     */
+    public static function suggestionsMode(): string {
+        $env = strtolower(trim((string) (getenv('MARGOT_SUGGESTIONS') ?: '')));
+        $mode = $env !== '' ? $env : strtolower((string) (self::settings()['suggestions'] ?? 'off'));
+        return in_array($mode, ['off', 'testers', 'all'], true) ? $mode : 'off';
+    }
+
+    public static function suggestionsEnabledFor(string $member): bool {
+        if ($member === '') return false;
+        $mode = self::suggestionsMode();
+        if ($mode === 'all') return true;
+        return $mode === 'testers' && in_array($member, self::settings()['testers'] ?? [], true);
+    }
+
     public static function presenceMaxTtl(): int {
         $ttl = (int) (self::settings()['presence_max_ttl'] ?? 3600);
         return max(LocationPresence::MIN_TTL, min(4 * 3600, $ttl));
