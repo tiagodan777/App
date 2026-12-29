@@ -476,7 +476,9 @@ async function run() {
 
       await type('Olá');
       equal(await chip(), null, 'a message of my own has no interest');
+      await view.evaluate(() => { window.haptics = []; });
       await send();
+      equal(await view.evaluate(() => window.haptics), ['shutter'], 'one small tick when a message is sent');
       equal([field('gosto'), field('gosto_origem')], ['', ''], 'and sends none');
 
       await drag(view, grip(normal), -110);
@@ -585,20 +587,22 @@ async function run() {
       // The longest phrase we can build, on the small screens: nothing cut, all of it on screen.
       const longest = 'Hi, Maximiliano! I saw on your profile that you like going out with friends. '
         + 'Which song gets you straight on the dance floor?';
+      const usual = cards.pt;
+      cards.pt = [{ text: longest, kind: 'gosto', about: 'Sair com amigos' }, ...usual];
       for (const [width, height] of [[320, 568], [360, 640], [375, 667]]) {
         const small = await open('on', { viewport: { width, height } });
         await openMenu(small);
-        await small.locator('.mini-sugestao-texto').evaluateAll((all, text) => all.forEach((one) => { one.textContent = text; }), longest);
         await drag(small, grip(await state(small)), -200);
         const fit = await small.locator('.mini-sugestao').first().evaluate((card) => {
           const text = card.querySelector('.mini-sugestao-texto');
-          return { cut: text.scrollHeight - text.clientHeight, bottom: card.getBoundingClientRect().bottom };
+          return { cut: text.scrollHeight - text.clientHeight, bottom: document.querySelector('.mini-sugestoes-gostos').getBoundingClientRect().bottom };
         });
         check(fit.cut <= 1, `the longest phrase is not cut at ${width} (${fit.cut}px)`);
-        check(fit.bottom <= height, `and the card fits on the screen (${fit.bottom})`);
+        check(fit.bottom <= height, `and the card and the link fit on the screen at ${width} (${fit.bottom})`);
         await shot(small, `mais-comprida-${width}`);
         await small.context().close();
       }
+      cards.pt = usual;
 
       // English, and reduced motion.
       const english = await open('on', { reducedMotion: 'reduce' }, 'en-GB');

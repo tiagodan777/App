@@ -21,9 +21,9 @@
     if (!menu || !seccao || !trilho || !botaoAbrir || !linkGostos || !form || !input) return;
 
     // Altura a mais por baixo do painel, para poder subir sem mostrar o fim. Igual ao CSS.
-    var EXTRA = 220;
+    var EXTRA = 320;
     // Quanto se vê dos cartões na posição normal, acima da área segura.
-    var PONTA = 36;
+    var PONTA = 40;
     var FOLGA = 18;
     // Dedo a percorrer para mudar de posição, e o mínimo para um gesto rápido contar.
     var LIMIAR = 64;
@@ -204,7 +204,7 @@
     function largar(dedo, velocidade, vinhaAberta) {
         arrastando = false;
         if (vinhaAberta) {
-            if (dedo > distancia() + LIMIAR + 90) return 'fechar';
+            if (dedo > distancia() + 100) return 'fechar';
             return dedo >= LIMIAR || (dedo >= MINIMO_RAPIDO && velocidade > VELOCIDADE) ? 'normal' : 'expandido';
         }
         // Para baixo, as mesmas regras de sempre.
@@ -238,6 +238,15 @@
         return linha;
     }
 
+    /* "Também gosto de padel! | Alinhavas num jogo?": só a pergunta leva cor. O texto junto fica igual. */
+    function separarPergunta(elemento, texto) {
+        var partes = texto.match(/^([^?]*[.!]\s+)([^]*\?[^]*)$/) || [texto, '', texto];
+        var pergunta = document.createElement('span');
+        pergunta.className = 'mini-sugestao-pergunta';
+        pergunta.textContent = partes[2];
+        elemento.append(partes[1], pergunta);
+    }
+
     function criarCartao(sugestao, indice) {
         var item = document.createElement('li');
         var botao = document.createElement('button');
@@ -248,7 +257,8 @@
         botao.setAttribute('aria-pressed', 'false');
         texto.className = 'mini-sugestao-texto';
         texto.setAttribute('data-i18n-skip', '');
-        texto.textContent = sugestao.text;
+        botao.dataset.tamanho = sugestao.text.length <= 58 ? 'g' : sugestao.text.length <= 88 ? 'm' : 'p';
+        separarPergunta(texto, sugestao.text);
         botao.append(etiqueta(sugestao), texto);
         botao.addEventListener('click', function () { escolher(botao, sugestao); });
         item.append(botao);

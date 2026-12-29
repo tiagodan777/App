@@ -724,6 +724,8 @@
         if (envioTexto) envioTexto.gosto = window.MargotMiniSugestoes?.gosto() || null;
         dados.set('action', 'send');
         aEnviarMensagem = true;
+        // Pequena, logo no toque: o campo também se limpa logo.
+        window.MargotHaptics?.feedback('shutter');
         if (!soTexto) compose.setBusy(true);
         $botao.prop('disabled', true).attr('aria-label', 'A enviar…');
         var controladorEnvio = soTexto ? new AbortController() : null;
