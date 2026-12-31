@@ -123,6 +123,40 @@ final class Token {
         )->rowCount() > 0;
     }
 
+    /**
+     * Cada utilização recomeça os 30 dias da autorização de localização, sempre no mesmo token: enquanto o
+     * telemóvel enviar, não é cortado. Escreve no máximo uma vez por dia e nunca faz falhar o pedido que a usa.
+     * Devolve o momento em que acaba, ou 0 se a autorização já não servir.
+     */
+    public function renewBackground(string $token): int {
+        $proposito = 'background_location';
+        $fim = 0;
+        try {
+            $validade = $this->db->runSQL(
+                'SELECT validade
+                    FROM token
+                    WHERE token = :token_hash AND proposito = :proposito AND validade > UTC_TIMESTAMP()',
+                ['token_hash' => self::hash(trim($token)), 'proposito' => $proposito]
+            )->fetchColumn();
+            if ($validade === false) {
+                return 0;
+            }
+            $fim = (int) strtotime($validade . ' UTC');
+            $novoFim = time() + self::DURACOES[$proposito];
+            if ($fim > $novoFim - 86400) {
+                return $fim;
+            }
+            if ($this->extend($token, $proposito, self::DURACOES[$proposito])) {
+                return $novoFim;
+            }
+            // Nada mudou: outro pedido renovou neste segundo, ou a autorização acabou de ser retirada.
+            return $this->getMemberId($token, $proposito) === false ? 0 : $novoFim;
+        } catch (Throwable $erro) {
+            error_log('[background-location-renew] ' . $erro->getMessage());
+            return $fim;
+        }
+    }
+
     public function bindBackgroundSession(string $token, string $memberId, string $sessionHash): void {
         if (!preg_match('/^[a-f0-9]{64}$/D', $sessionHash)) throw new InvalidArgumentException('Sessão inválida.');
         $this->db->runSQL("UPDATE token SET sessao_hash = :session_hash WHERE token = :hash

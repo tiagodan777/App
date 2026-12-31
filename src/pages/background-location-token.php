@@ -13,29 +13,28 @@ if ($membroId === '') {
     json_response(['success' => false, 'message' => 'A sessão terminou.'], 401);
 }
 $duracao = 2592000;
-$margemRenovacao = 86400;
 try {
     // O bloqueio da sessão serializa pedidos simultâneos do mesmo cliente.
     // Reutilizar a concessão evita acumular tokens ao repetir o pedido.
     $guardado = $_SESSION['margot_background_grant'] ?? null;
     $token = is_array($guardado) ? (string) ($guardado['token'] ?? '') : '';
-    $validade = is_array($guardado) ? (int) ($guardado['expires_at'] ?? 0) : 0;
     $group = is_array($guardado) && ($guardado['member_id'] ?? '') === $membroId
         ? (string) ($guardado['session_hash'] ?? '') : '';
     if (!preg_match('/^[a-f0-9]{64}$/D', $group)) $group = bin2hex(random_bytes(32));
+    $validade = 0;
     if ($token !== '' && ($guardado['member_id'] ?? '') === $membroId) {
         $cms->getToken()->bindBackgroundSession($token, $membroId, $group);
+        if ($cms->getToken()->getMemberId($token, 'background_location') === $membroId) {
+            // Abrir a app recomeça os 30 dias no mesmo token: trocá-lo obrigava o telemóvel a refazer os registos.
+            $validade = $cms->getToken()->renewBackground($token);
+        }
     }
-    if (
-        $token === '' || $validade <= time() + $margemRenovacao
-        || ($guardado['member_id'] ?? '') !== $membroId
-        || $cms->getToken()->getMemberId($token, 'background_location') !== $membroId
-    ) {
+    if ($validade === 0) {
         $token = $cms->getToken()->create($membroId, 'background_location', $duracao, $group);
         $validade = time() + $duracao;
     }
     $_SESSION['margot_background_grant'] = [
-        'member_id' => $membroId, 'token' => $token, 'expires_at' => $validade, 'session_hash' => $group
+        'member_id' => $membroId, 'token' => $token, 'session_hash' => $group
     ];
     if (session_status() === PHP_SESSION_ACTIVE) {
         session_write_close();

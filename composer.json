@@ -22,6 +22,7 @@
       "@php tests/message-suggestions.php",
       "@php tests/message-taste.php",
       "@php tests/session-persistence.php",
+      "@php tests/location-authorization.php",
       "@php tests/percurso.php",
       "@php tests/conversation-continuation.php",
       "@php tests/transport-proximity.php",

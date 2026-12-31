@@ -69,5 +69,6 @@ adb shell dumpsys batterystats com.margot.app | grep -iE "gps|location|wake"
 
 ## Testes automáticos (sem telemóveis)
 - `composer test` inclui `tests/location-presence.php`: regras do servidor e simulação de bar 3 h, app morta, sair do bar, bateria a acabar, builds antigas.
+- `composer test` inclui também `tests/location-authorization.php`: 90 dias sem abrir a app, só com os envios do telemóvel (a autorização de 30 dias renova-se com o uso).
 - `python3 tests/run-ios-location-relaunch.py`: iPhone (parado, renovação, sair, geofence, autocarro, engarrafamento).
 - `./gradlew :app:testDebugUnitTest`: Android (`PresenceDetectorTest`).

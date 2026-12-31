@@ -78,6 +78,16 @@ try {
     $location->revokeBackgroundGrant($member, $rotated, $group);
     $check($tokens->getMemberId($legacy, 'background_location') === false, 'session logout revokes all own rotations');
     $check($tokens->getMemberId($otherSession, 'background_location') === $member, 'session logout preserves other group');
+    // Usar a autorização recomeça os 30 dias no mesmo token; uma que já acabou nunca volta.
+    $used = $tokens->create($member, 'background_location', 86400);
+    $until = static fn(): int => (int) strtotime($db->runSQL('SELECT validade FROM token WHERE token = :hash',
+        ['hash' => App\CMS\Token::hash($used)])->fetchColumn() . ' UTC');
+    $tokens->renewBackground($used);
+    $check(abs($until() - time() - 2592000) < 60, 'use restarts the 30 days');
+    $check($tokens->renewBackground($used) === $until(), 'second use on the same day changes nothing');
+    $db->runSQL('UPDATE token SET validade = :past WHERE token = :hash',
+        ['past' => gmdate('Y-m-d H:i:s', time() - 60), 'hash' => App\CMS\Token::hash($used)]);
+    $check($tokens->renewBackground($used) === 0 && $until() < time(), 'expired grant never comes back');
     $revision = $location->state($member)['revision'];
     $check($location->setState($member, $revision, true, true), 'prepare mixed-version state');
     $before = $db->query('SELECT * FROM localizacao_membro')->fetch();

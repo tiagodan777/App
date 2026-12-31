@@ -31,6 +31,7 @@ $cms = new class($db, $case) {
                 $statement->execute(['hash' => App\CMS\Token::hash($token), 'purpose' => $purpose]);
                 return $statement->fetchColumn();
             }
+            public function renewBackground(string $token): int { return 0; }
         };
     }
     public function getNearbyPresenceNotification(): object {

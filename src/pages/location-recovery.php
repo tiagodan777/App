@@ -70,6 +70,9 @@ try {
 
     $authenticated = true;
 
+    // Antes do registo: é daqui que o iPhone recebe a nova data-limite.
+    $cms->getToken()->renewBackground($token);
+
     $requestId = $data['request_id'] ?? null;
 
     if (

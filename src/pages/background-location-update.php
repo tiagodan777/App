@@ -100,6 +100,10 @@ try {
             'message' => 'A autorização expirou.'], 401);
     }
     $membroId = (string) $membroId;
+    if ($stateOnly || $localizacaoAtiva) {
+        // Enviar conta como uso: quem não abre a app não pode ficar sem autorização ao fim de 30 dias.
+        $cms->getToken()->renewBackground($token);
+    }
     if ($presenceOnly) {
         $renovada = false;
         try {
